@@ -38,7 +38,7 @@ async function receiveAdvance(amount: string) {
 
 describe('the advance panel', () => {
   it('shows agreed and received separately, and a second instalment adds to the running balance', async () => {
-    await render(<AppRoot clock={fixedClock('2026-02-10')} />);
+    await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-10')} />);
     await waitFor(() => screen.getByText(s.agreed('Rs 90,000')));
     expect(screen.getByText(s.received('Rs 0'))).toBeTruthy();
     expect(screen.getByText(s.noReceipts)).toBeTruthy();
@@ -55,7 +55,7 @@ describe('the advance panel', () => {
   });
 
   it('an advance payment leaves the rent figures untouched', async () => {
-    await render(<AppRoot clock={fixedClock('2026-02-20')} />);
+    await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-20')} />);
     await waitFor(() => screen.getByText(p.remaining('Rs 30,000')));
     expect(screen.getByText(p.arrears('Rs 30,000'))).toBeTruthy();
     await receiveAdvance('90000');
@@ -66,7 +66,7 @@ describe('the advance panel', () => {
   });
 
   it('flags the advance non-refundable and back, writing only the flag', async () => {
-    await render(<AppRoot clock={fixedClock('2026-02-10')} />);
+    await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-10')} />);
     await waitFor(() => screen.getByText(s.agreed('Rs 90,000')));
     await fireEvent.press(screen.getByRole('button', { name: s.markNonRefundable }));
     await waitFor(() => screen.getByText(s.nonRefundable));
@@ -85,7 +85,7 @@ describe('the advance panel', () => {
 
     it('settles the charge out of the advance: held drops, rent remaining drops, and the adjustment is listed apart from cash', async () => {
       seedCharges();
-      await render(<AppRoot clock={fixedClock('2026-03-10')} />);
+      await render(<AppRoot initialView="rentals" clock={fixedClock('2026-03-10')} />);
       await waitFor(() => screen.getByText(s.agreed('Rs 90,000')));
       await receiveAdvance('90000');
       await waitFor(() => screen.getByText(s.held('Rs 90,000')));
@@ -106,7 +106,7 @@ describe('the advance panel', () => {
 
     it('refuses more than is held and shows why', async () => {
       seedCharges();
-      await render(<AppRoot clock={fixedClock('2026-03-10')} />);
+      await render(<AppRoot initialView="rentals" clock={fixedClock('2026-03-10')} />);
       await waitFor(() => screen.getByText(s.agreed('Rs 90,000')));
       await receiveAdvance('10000');
       await waitFor(() => screen.getByText(s.held('Rs 10,000')));
@@ -121,7 +121,7 @@ describe('the advance panel', () => {
       seedCharges();
       fake.docs.set(`${base}/payments/c1`, { leaseId: 'l1', target: 'charge', chargeId: 'l1_2026-03', amount: 30000, method: 'cash', dateReceived: '2026-03-02', note: '', recordedBy: 'uid-1', recordedAt: 'SERVER_TS', deleted: false });
       fake.docs.set(`${base}/payments/a1`, { leaseId: 'l1', target: 'advance', amount: 90000, method: 'cash', dateReceived: '2026-02-02', note: '', recordedBy: 'uid-1', recordedAt: 'SERVER_TS', deleted: false });
-      await render(<AppRoot clock={fixedClock('2026-03-10')} />);
+      await render(<AppRoot initialView="rentals" clock={fixedClock('2026-03-10')} />);
       await waitFor(() => screen.getByText(s.held('Rs 90,000')));
       await fireEvent.press(screen.getByRole('button', { name: a.open }));
       await fireEvent.press(screen.getByRole('button', { name: a.charge('2026-03') }));
@@ -131,7 +131,7 @@ describe('the advance panel', () => {
 
     it('offers no adjustment when nothing is held', async () => {
       seedCharges();
-      await render(<AppRoot clock={fixedClock('2026-03-10')} />);
+      await render(<AppRoot initialView="rentals" clock={fixedClock('2026-03-10')} />);
       await waitFor(() => screen.getByText(s.agreed('Rs 90,000')));
       expect(screen.queryByRole('button', { name: a.open })).toBeNull();
     });

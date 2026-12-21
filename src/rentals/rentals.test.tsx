@@ -18,7 +18,7 @@ beforeEach(() => {
 const type = (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
 
 async function openForm() {
-  await render(<AppRoot />);
+  await render(<AppRoot initialView="rentals" />);
   await waitFor(() => screen.getByRole('button', { name: s.addRental }));
   await fireEvent.press(screen.getByRole('button', { name: s.addRental }));
 }

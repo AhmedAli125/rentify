@@ -30,7 +30,7 @@ beforeEach(() => {
 const type = (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
 
 async function openPaymentForm() {
-  await render(<AppRoot clock={fixedClock('2026-02-10')} />);
+  await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-10')} />);
   await waitFor(() => screen.getByText(s.remaining('Rs 30,000')));
   await fireEvent.press(screen.getByRole('button', { name: s.record }));
 }
