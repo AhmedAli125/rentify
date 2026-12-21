@@ -49,6 +49,14 @@ export function createFakeFirebase() {
   });
   const emitChanges = () => snapshotListeners.forEach((l) => l.cb(snapshotOf(l.prefix)));
 
+  // set with {merge: true} keeps fields the write does not mention, as Firestore does.
+  const writeDoc = (path: string, data: Record<string, any>, opts?: { merge?: boolean }) =>
+    docs.set(path, opts?.merge ? { ...(docs.get(path) ?? {}), ...data } : data);
+  const updateExisting = (path: string, data: Record<string, any>) => {
+    if (!docs.has(path)) throw Object.assign(new Error('not-found'), { code: 'firestore/not-found' });
+    docs.set(path, { ...docs.get(path), ...data });
+  };
+
   const matchesWhere = (data: any, w: any) => w.op === 'array-contains' && (data[w.field] ?? []).includes(w.value);
   const firestore = {
     getFirestore: () => ({}),
@@ -66,12 +74,14 @@ export function createFakeFirebase() {
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },
-    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); emitChanges(); },
+    setDoc: async (ref: { path: string }, data: Record<string, any>, opts?: { merge?: boolean }) => { writeDoc(ref.path, data, opts); emitChanges(); },
+    updateDoc: async (ref: { path: string }, data: Record<string, any>) => { updateExisting(ref.path, data); emitChanges(); },
     writeBatch: () => {
-      const ops: Array<[string, Record<string, any>]> = [];
+      const ops: Array<() => void> = [];
       const batch = {
-        set: (ref: { path: string }, data: Record<string, any>) => { ops.push([ref.path, data]); return batch; },
-        commit: async () => { calls.push('commit'); ops.forEach(([p, d]) => docs.set(p, d)); emitChanges(); },
+        set: (ref: { path: string }, data: Record<string, any>, opts?: { merge?: boolean }) => { ops.push(() => writeDoc(ref.path, data, opts)); return batch; },
+        update: (ref: { path: string }, data: Record<string, any>) => { ops.push(() => updateExisting(ref.path, data)); return batch; },
+        commit: async () => { calls.push('commit'); ops.forEach((op) => op()); emitChanges(); },
       };
       return batch;
     },
