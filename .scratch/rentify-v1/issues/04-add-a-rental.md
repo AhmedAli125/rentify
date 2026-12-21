@@ -8,12 +8,12 @@
 
 Establishes the portfolio store: one subscription to the whole portfolio, exposed to every screen as a single interface (ADR-0003). Screens read from it; they do not query Firestore.
 
-- [ ] One scrolling form creates Property, Unit, Tenant and Lease together
-- [ ] A property with no subdivisions gets exactly one unit, created silently and not shown in the interface
-- [ ] Adding further units to an existing property is possible but does not clutter the single-unit case
-- [ ] A lease may cover more than one unit, with a single combined rent
-- [ ] Tenant fields: name, phone, CNIC number, one alternate contact, free-text notes
-- [ ] Creating a second active lease on a unit is refused, with a clear message
+- [x] One scrolling form creates Property, Unit, Tenant and Lease together
+- [x] A property with no subdivisions gets exactly one unit, created silently and not shown in the interface
+- [x] Adding further units to an existing property is possible but does not clutter the single-unit case
+- [x] A lease may cover more than one unit, with a single combined rent
+- [x] Tenant fields: name, phone, CNIC number, one alternate contact, free-text notes
+- [x] Creating a second active lease on a unit is refused, with a clear message
 - [ ] Everything works with no network; entries survive force-quitting the app while still offline
 - [ ] Entries sync to the other device once connectivity returns
-- [ ] A list screen shows every lease with its tenant, units and rent
+- [x] A list screen shows every lease with its tenant, units and rent

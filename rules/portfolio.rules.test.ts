@@ -110,3 +110,24 @@ describe('portfolio creation', () => {
     await assertFails(deleteDoc(doc(db, 'portfolios/pA')));
   });
 });
+
+describe('rental collections (ticket 04)', () => {
+  beforeEach(seed);
+  const rental = ['properties/pr1', 'units/u9', 'tenants/t1', 'leases/l1', 'activity/a1'];
+
+  it('a member creates and reads a rental across properties, units, tenants, leases and activity', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    for (const path of rental) {
+      await assertSucceeds(setDoc(doc(db, `portfolios/pA/${path}`), { x: 1 }));
+      await assertSucceeds(getDoc(doc(db, `portfolios/pA/${path}`)));
+    }
+  });
+
+  it("a landlord cannot write or read another portfolio's rentals", async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    for (const path of rental) {
+      await assertFails(setDoc(doc(db, `portfolios/pB/${path}`), { x: 1 }));
+    }
+    await assertFails(getDocs(collection(db, 'portfolios/pB/leases')));
+  });
+});

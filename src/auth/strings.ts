@@ -16,6 +16,6 @@ export const strings = {
   get loadingPortfolio() { return t('auth.loadingPortfolio'); },
   get portfolioError() { return t('auth.portfolioError'); },
   get retry() { return t('auth.retry'); },
-  get landed() { return t('auth.landed'); },
+  get landed() { return t('rentals.empty'); },
   error: (code: AuthErrorCode) => t(`auth.error.${code}`),
 };
