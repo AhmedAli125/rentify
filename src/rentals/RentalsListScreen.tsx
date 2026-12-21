@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AdvancePanel } from '../advance/AdvancePanel';
 import { strings as authStrings } from '../auth/strings';
 import { deriveLedger } from '../domain/ledger';
 import { format } from '../domain/money';
@@ -10,7 +11,7 @@ import type { PakistanDate } from '../platform/clock';
 import { paymentStrings as p } from '../payments/strings';
 import { rentalStrings as s } from './strings';
 
-export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void }) {
+export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void }) {
   const { status, portfolio } = usePortfolio();
   const rows = listRentals(portfolio, today);
   return (
@@ -36,6 +37,7 @@ export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment }: 
             <Pressable accessibilityRole="button" accessibilityLabel={p.record} onPress={() => onRecordPayment(row.leaseId)}>
               <Text style={styles.link}>{p.record}</Text>
             </Pressable>
+            <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={onSetNonRefundable} />
           </View>
           );
         })}

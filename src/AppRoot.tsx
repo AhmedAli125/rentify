@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { setAdvanceNonRefundable } from './commands/advanceCommands';
 import { SignInScreen } from './auth/SignInScreen';
 import { signOut } from './auth/authCommands';
 import { strings } from './auth/strings';
@@ -24,7 +25,7 @@ function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string
       ) : adding ? (
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
       ) : (
-        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} />
+        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
       )}
     </PortfolioProvider>
   );

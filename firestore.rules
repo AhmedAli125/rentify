@@ -111,8 +111,13 @@ service cloud.firestore {
       // Leases (ticket 14): rent is a series of periods, so an update may append periods but
       // never edit, reorder or drop an existing one. Never hard-deleted (soft `deleted` flag).
       match /leases/{leaseId} {
-        allow read, create: if isMember(portfolioId);
-        allow update: if isMember(portfolioId)
+        // Ticket 12: the advance's refundability is a plain flag; it changes no mechanics.
+        function validAdvanceFlag() {
+          return !('advanceNonRefundable' in request.resource.data) || request.resource.data.advanceNonRefundable is bool;
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId) && validAdvanceFlag();
+        allow update: if isMember(portfolioId) && validAdvanceFlag()
           && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
           && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods;
         allow delete: if false;
