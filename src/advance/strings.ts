@@ -10,5 +10,7 @@ export const advanceStrings = {
   received: (amount: string) => t('advance.received', { amount }),
   outstanding: (amount: string) => t('advance.outstanding', { amount }),
   held: (amount: string) => t('advance.held', { amount }),
+  adjusted: (amount: string) => t('advance.adjusted', { amount }),
+  adjustment: (date: string, amount: string, month: string) => t('advance.adjustment', { date, amount, month }),
   receipt: (date: string, amount: string, total: string) => t('advance.receipt', { date, amount, total }),
 };

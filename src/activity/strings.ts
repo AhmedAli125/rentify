@@ -3,7 +3,7 @@ import { getLocale, t, type StringKey } from '../i18n';
 
 const KNOWN = new Set([
   'rentalAdded', 'unitAdded', 'paymentRecorded', 'paymentDeleted', 'chargeAmountSet', 'chargeDeleted',
-  'rentRaised', 'leaseExtended', 'leaseDeleted', 'recordRestored',
+  'advanceAdjusted', 'rentRaised', 'leaseExtended', 'leaseDeleted', 'recordRestored',
 ]);
 
 export const activityStrings = {

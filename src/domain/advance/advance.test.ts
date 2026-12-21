@@ -72,4 +72,33 @@ describe('the advance never alters the ledger', () => {
     const y = deriveAdvance(lease({ advanceNonRefundable: true }), [pay(50000)]);
     expect({ ...y, nonRefundable: false }).toEqual(x);
   });
+
+  describe('adjustments (ticket 13)', () => {
+    const adj = (amount: number, chargeId: string, over: Partial<Payment> = {}) =>
+      pay(amount, { id: `adj${amount}${chargeId}`, target: 'charge', source: 'advance', chargeId, method: null, ...over });
+
+    it('a partial adjustment draws held down and is listed apart from receipts', () => {
+      const v = deriveAdvance(lease(), [pay(90000), adj(30000, 'l1_2026-01')]);
+      expect([v.received, v.adjusted, v.held]).toEqual([90000, 30000, 60000]);
+      expect(v.receipts).toHaveLength(1);
+      expect(v.adjustments.map((a) => [a.chargeId, a.amount])).toEqual([['l1_2026-01', 30000]]);
+    });
+
+    it('exhausting the advance leaves nothing held', () => {
+      const v = deriveAdvance(lease(), [pay(90000), adj(60000, 'l1_2026-01'), adj(30000, 'l1_2026-02')]);
+      expect([v.adjusted, v.held]).toEqual([90000, 0]);
+    });
+
+    it('a deleted adjustment gives the advance back', () => {
+      const v = deriveAdvance(lease(), [pay(90000), adj(30000, 'l1_2026-01', { deleted: true })]);
+      expect([v.adjusted, v.held]).toEqual([0, 90000]);
+    });
+
+    it('the adjustment settles its charge in the ledger but is not cash, and received is unchanged', () => {
+      const payments = [pay(90000), adj(30000, 'l1_2026-01')];
+      const l = deriveLedger(lease(), [charge('2026-01', 30000)], payments, pakistanDate('2026-01-20'));
+      expect([l.remaining, l.arrears, l.paidToDate, l.adjustedToDate, l.advanceReceived]).toEqual([0, 0, 0, 30000, 90000]);
+      expect(l.lines[0]).toMatchObject({ paid: 30000, unpaid: 0, adjusted: 30000 });
+    });
+  });
 });

@@ -184,13 +184,18 @@ service cloud.firestore {
       match /payments/{paymentId} {
         function validPayment() {
           let d = request.resource.data;
-          return d.keys().hasOnly(['leaseId', 'target', 'chargeId', 'amount', 'method', 'dateReceived', 'note', 'recordedBy', 'recordedAt', 'deleted'])
-            && d.keys().hasAll(['leaseId', 'target', 'amount', 'method', 'dateReceived', 'recordedBy', 'recordedAt'])
+          return d.keys().hasOnly(['leaseId', 'target', 'source', 'chargeId', 'amount', 'method', 'dateReceived', 'note', 'recordedBy', 'recordedAt', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'target', 'amount', 'dateReceived', 'recordedBy', 'recordedAt'])
             && d.leaseId is string
             && ((d.target == 'charge' && d.chargeId is string && d.chargeId.matches(d.leaseId + '_.*'))
                 || (d.target == 'advance' && !('chargeId' in d)))
             && d.amount is int && d.amount > 0
-            && d.method in ['cash', 'bank-transfer', 'jazzcash', 'easypaisa', 'cheque']
+            // Ticket 13: an Advance Adjustment is a charge payment sourced from the advance. It moves
+            // no cash, so it carries no method; cash payments (source absent or 'cash') must.
+            && (!('source' in d) || d.source in ['cash', 'advance'])
+            && (('source' in d && d.source == 'advance')
+                ? (d.target == 'charge' && !('method' in d))
+                : (d.keys().hasAll(['method']) && d.method in ['cash', 'bank-transfer', 'jazzcash', 'easypaisa', 'cheque']))
             && d.dateReceived is string && d.dateReceived.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
             && (!('note' in d) || d.note is string)
             && d.recordedBy == request.auth.uid
