@@ -1,0 +1,296 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Membership is many-to-many: a landlord may appear in any number of portfolios.
+    function isMember(portfolioId) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids;
+    }
+
+    // --- Sharing (ticket 17) ---------------------------------------------------------
+    // Landlords publish email -> uid so an inviter can confirm "already signed up" with a
+    // get() by exact email. No list access: the directory cannot be enumerated.
+    match /userEmails/{email} {
+      allow get: if signedIn();
+      allow create, update: if signedIn()
+        && email == request.auth.token.email.lower()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Invites are keyed by the invitee's uid. A pending invite grants no portfolio access.
+    match /{path=**}/invites/{inviteeUid} {
+      allow read: if signedIn() && resource.data.inviteeUid == request.auth.uid;
+    }
+
+    match /portfolios/{portfolioId} {
+      // `where memberUids array-contains uid` queries pass because the rule is checked
+      // against the query constraint, not per-document guesswork.
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+
+      // First sign-in: the signer creates a portfolio as its Creator and sole member.
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid];
+
+      // Updates fall into four shapes (SPEC: one role, Creator is un-removable). Anything
+      // else is refused. memberUids and members must always move together.
+      allow update: if signedIn() && (
+        isOrdinaryUpdate() || isAcceptance() || isRemoval() || isCreatorTransfer()
+      );
+
+
+      function memberKeys(data) { return data.members.keys().toSet(); }
+
+      // Name, etc.: the Creator stays and the member list is untouched.
+      function isOrdinaryUpdate() {
+        return request.auth.uid in resource.data.memberUids
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids == resource.data.memberUids
+          && memberKeys(request.resource.data) == memberKeys(resource.data);
+      }
+
+      // Access begins on acceptance: the invitee adds exactly themselves, and only while
+      // their pending invite still exists (checked against pre-batch state).
+      function isAcceptance() {
+        return !(request.auth.uid in resource.data.memberUids)
+          && exists(/databases/$(database)/documents/portfolios/$(portfolioId)/invites/$(request.auth.uid))
+          && get(/databases/$(database)/documents/portfolios/$(portfolioId)/invites/$(request.auth.uid)).data.status == 'pending'
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
+          && memberKeys(request.resource.data) == memberKeys(resource.data).union([request.auth.uid].toSet());
+      }
+
+      // Any member may remove one landlord (or leave), never the Creator.
+      function isRemoval() {
+        return request.auth.uid in resource.data.memberUids
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+          && request.resource.data.memberUids.toSet().difference(resource.data.memberUids.toSet()).size() == 0
+          && !(resource.data.createdBy in resource.data.memberUids.toSet().difference(request.resource.data.memberUids.toSet()))
+          && memberKeys(request.resource.data) == request.resource.data.memberUids.toSet();
+      }
+
+      // Only the Creator hands over creator status, to another existing member.
+      function isCreatorTransfer() {
+        return request.auth.uid == resource.data.createdBy
+          && request.resource.data.createdBy != resource.data.createdBy
+          && request.resource.data.createdBy in resource.data.memberUids
+          && request.resource.data.memberUids == resource.data.memberUids
+          && memberKeys(request.resource.data) == memberKeys(resource.data);
+      }
+
+      // Invites: members invite people already in the directory and revoke; the invitee
+      // may decline or (via acceptance batch) consume theirs. No updates.
+      match /invites/{inviteeUid} {
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId)
+          && request.resource.data.keys().hasOnly(['inviteeUid', 'email', 'invitedBy', 'status', 'createdAt'])
+          && request.resource.data.inviteeUid == inviteeUid
+          && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && !(inviteeUid in get(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids)
+          && get(/databases/$(database)/documents/userEmails/$(request.resource.data.email)).data.uid == inviteeUid;
+        allow delete: if isMember(portfolioId) || (signedIn() && request.auth.uid == inviteeUid);
+      }
+
+      // No hard delete in v1.
+      allow delete: if false;
+
+      // Everything under a portfolio hangs off one membership check at the portfolio document. Only the
+      // collections the app uses have rules; any other path is denied (default deny), so nothing can
+      // hide in an unaudited collection.
+      //
+      // Places and people (ticket 04). Properties and units may be hard-deleted in v1 because the
+      // command refuses it when the place has history or a live lease (SPEC: History and deletion); a
+      // rule cannot see "has any lease ever referenced this unit" (no queries or loops in rules), so
+      // that invariant is command-side only. Tenants are never hard-deleted: leases reference them.
+      match /properties/{docId} {
+        allow read, create, update, delete: if isMember(portfolioId);
+      }
+      match /units/{docId} {
+        allow read, create, update, delete: if isMember(portfolioId);
+      }
+      match /tenants/{docId} {
+        allow read, create, update: if isMember(portfolioId);
+        allow delete: if false;
+      }
+
+      // Activity (ticket 18): the accountability trail. Any member reads all of it; a record is only
+      // ever appended, in the signer's own name and with the server's time, and never edited or removed.
+      //
+      // Sharing writes log themselves too, from people who are not members before the write: an
+      // invitee accepting (a member only after the batch, seen with getAfter) or declining (their
+      // pending invite is the proof, and only that one type is allowed).
+      match /activity/{eventId} {
+        function joinsInThisBatch() {
+          return request.auth.uid in getAfter(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids;
+        }
+        function declinesOwnInvite() {
+          return request.resource.data.type == 'inviteDeclined'
+            && exists(/databases/$(database)/documents/portfolios/$(portfolioId)/invites/$(request.auth.uid));
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if signedIn() && (isMember(portfolioId) || joinsInThisBatch() || declinesOwnInvite())
+          && request.resource.data.keys().hasAll(['type', 'by', 'at'])
+          && request.resource.data.type is string
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+
+      // Settlements (ticket 16): one per lease, keyed by the lease id, made once and then frozen. There
+      // is no update and no delete, so what was agreed cannot be silently edited. Whether the lease has
+      // ended is a command-side check (rules cannot see today's Karachi date).
+      match /settlements/{leaseId} {
+        function validSettlement() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'settledOn', 'settledBy', 'settledAt', 'advanceHeld', 'arrears', 'deductions', 'deductionChargeIds', 'deductionsTotal', 'owed', 'appliedFromAdvance', 'net', 'refund', 'forfeited', 'tenantOwes', 'nonRefundable'])
+            && d.keys().hasAll(['leaseId', 'settledOn', 'settledBy', 'settledAt', 'advanceHeld', 'arrears', 'deductions', 'deductionChargeIds', 'deductionsTotal', 'owed', 'appliedFromAdvance', 'net', 'refund', 'forfeited', 'tenantOwes', 'nonRefundable'])
+            && d.leaseId == leaseId
+            && d.settledOn is string && d.settledOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && d.settledBy == request.auth.uid
+            && d.settledAt == request.time
+            && d.advanceHeld is int && d.arrears is int && d.deductionsTotal is int && d.owed is int
+            && d.appliedFromAdvance is int && d.net is int && d.refund is int && d.forfeited is int && d.tenantOwes is int
+            && d.deductions is list && d.deductionChargeIds is list
+            && d.nonRefundable is bool;
+        }
+        // A settlement needs an ended lease that exists and is not soft-deleted. "Ended" here is "has an
+        // end date": rules cannot see today's Karachi date, so whether that date has passed stays a
+        // command-side check (SettlementError 'lease-running').
+        function leaseEnded() {
+          let l = get(/databases/$(database)/documents/portfolios/$(portfolioId)/leases/$(leaseId)).data;
+          return l.endDate is string && l.get('deleted', false) != true;
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId) && validSettlement() && leaseEnded();
+        allow update, delete: if false;
+      }
+
+      // Leases (ticket 14): rent is a series of periods, so an update may append periods but
+      // never edit, reorder or drop an existing one. Never hard-deleted (soft `deleted` flag).
+      match /leases/{leaseId} {
+        // Ticket 12: the advance's refundability is a plain flag; it changes no mechanics.
+        function validAdvanceFlag() {
+          return !('advanceNonRefundable' in request.resource.data) || request.resource.data.advanceNonRefundable is bool;
+        }
+        // Ticket 15: `endDate` is the last day the lease runs, a calendar date or null (open-ended).
+        function validEndDate() {
+          return !('endDate' in request.resource.data) || request.resource.data.endDate == null
+            || (request.resource.data.endDate is string && request.resource.data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+        }
+        // Ticket 19: the shape the add-rental command writes. A lease binds one tenant to one or more
+        // units. Only the first and last rent periods are type-checked (rules cannot loop); updates
+        // may only append, so every later period is checked as it is added.
+        function validLease() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['tenantId', 'unitIds', 'startDate', 'endDate', 'rentPeriods', 'advanceAgreed', 'advanceNonRefundable', 'expectedPayDayOverride', 'deleted'])
+            && d.keys().hasAll(['tenantId', 'unitIds', 'startDate', 'rentPeriods'])
+            && d.tenantId is string
+            && d.unitIds is list && d.unitIds.size() > 0 && d.unitIds[0] is string
+            && d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && d.rentPeriods is list && d.rentPeriods.size() > 0
+            && d.rentPeriods[0].amount is int && d.rentPeriods[0].amount > 0
+            && d.rentPeriods[d.rentPeriods.size() - 1].amount is int && d.rentPeriods[d.rentPeriods.size() - 1].amount > 0
+            && d.rentPeriods[d.rentPeriods.size() - 1].effectiveFrom is string
+            && (!('advanceAgreed' in d) || (d.advanceAgreed is int && d.advanceAgreed >= 0))
+            && (!('deleted' in d) || d.deleted is bool);
+        }
+        allow read: if isMember(portfolioId);
+        // A second active lease on a unit is not expressible here: it needs a query over other leases
+        // (none in rules) and today's Karachi date. Refused command-side (RentalError); see ticket 19.
+        allow create: if isMember(portfolioId) && validLease() && validAdvanceFlag() && validEndDate();
+        // Tenant, units, start date and the agreed advance are the lease's identity: never rewritten.
+        allow update: if isMember(portfolioId) && validLease() && validAdvanceFlag() && validEndDate()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rentPeriods', 'endDate', 'expectedPayDayOverride', 'advanceNonRefundable', 'deleted'])
+          && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
+          && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods
+          // Expected Pay Day override (ticket 08): null, or a day of the rent window.
+          && (!('expectedPayDayOverride' in request.resource.data) || request.resource.data.expectedPayDayOverride == null
+            || (request.resource.data.expectedPayDayOverride is int
+              && request.resource.data.expectedPayDayOverride >= 1 && request.resource.data.expectedPayDayOverride <= 15));
+        allow delete: if false;
+      }
+
+      // Charges (ticket 05): the id is the deterministic `{leaseId}_{YYYY-MM}` (ADR-0002), so a
+      // client cannot mint a second charge for the same lease and month. Never hard-deleted.
+      match /charges/{chargeId} {
+        function validRentCharge() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'month', 'kind', 'proposedAmount', 'revisedProposal', 'amountOverride', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'month', 'kind', 'proposedAmount'])
+            && d.kind == 'rent'
+            && d.leaseId is string && d.month is string
+            && chargeId == d.leaseId + '_' + d.month
+            && d.proposedAmount is int
+            && (!('amountOverride' in d) || (d.amountOverride is int && d.amountOverride >= 0))
+            // A re-proposal after a rent rise or an early end; generation never writes it, so a stale
+            // device re-generating the month cannot undo it.
+            && (!('revisedProposal' in d) || (d.revisedProposal is int && d.revisedProposal >= 0))
+            && (!('deleted' in d) || d.deleted is bool);
+        }
+        // Ticket 10: a repair, late fee or other, typed by the landlord. The id is
+        // `{leaseId}_{kind}-{random}`, which can never equal a rent id `{leaseId}_{YYYY-MM}`.
+        function validManualCharge() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'month', 'kind', 'amount', 'note', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'month', 'kind', 'amount'])
+            && d.kind in ['repair', 'late-fee', 'other']
+            && d.leaseId is string && d.month is string
+            && chargeId.matches(d.leaseId + '_' + d.kind + '-.+')
+            && d.amount is int && d.amount > 0
+            && (!('note' in d) || d.note is string)
+            && (!('deleted' in d) || d.deleted is bool);
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId) && (validRentCharge() || validManualCharge());
+        allow update: if isMember(portfolioId)
+          && ((validRentCharge()
+               && request.resource.data.leaseId == resource.data.leaseId
+               && request.resource.data.month == resource.data.month)
+              // A manual charge is immutable except for the soft-delete flag.
+              || (resource.data.kind != 'rent'
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
+                  && request.resource.data.deleted is bool));
+        allow delete: if false;
+      }
+
+      // Payments (ticket 06): recorded in the signer's own name, then immutable except for the
+      // soft-delete flag. Never hard-deleted. The advance is a target of its own, never a charge.
+      match /payments/{paymentId} {
+        function validPayment() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'target', 'source', 'chargeId', 'amount', 'method', 'dateReceived', 'note', 'recordedBy', 'recordedAt', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'target', 'amount', 'dateReceived', 'recordedBy', 'recordedAt'])
+            && d.leaseId is string
+            && ((d.target == 'charge' && d.chargeId is string && d.chargeId.matches(d.leaseId + '_.*'))
+                || (d.target == 'advance' && !('chargeId' in d)))
+            && d.amount is int && d.amount > 0
+            // Ticket 13: an Advance Adjustment is a charge payment sourced from the advance. It moves
+            // no cash, so it carries no method; cash payments (source absent or 'cash') must.
+            && (!('source' in d) || d.source in ['cash', 'advance'])
+            && (('source' in d && d.source == 'advance')
+                ? (d.target == 'charge' && !('method' in d))
+                : (d.keys().hasAll(['method']) && d.method in ['cash', 'bank-transfer', 'jazzcash', 'easypaisa', 'cheque']))
+            && d.dateReceived is string && d.dateReceived.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && (!('note' in d) || d.note is string)
+            && d.recordedBy == request.auth.uid
+            && d.recordedAt == request.time
+            && (!('deleted' in d) || d.deleted is bool);
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId) && validPayment();
+        allow update: if isMember(portfolioId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
+          && request.resource.data.deleted is bool;
+        allow delete: if false;
+      }
+    }
+  }
+}

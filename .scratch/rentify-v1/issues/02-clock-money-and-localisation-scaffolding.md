@@ -6,11 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] A Clock interface returning a calendar date, with two adapters: a system clock pinned to Asia/Karachi, and a fixed clock for tests
-- [ ] No date is read ambiently anywhere in the codebase; changing the device timezone does not change what the app considers today
-- [ ] Money as a branded integer PKR type; raw numbers are rejected by the type system
-- [ ] Money supports proration by days and allocation across parts, with allocation guaranteed to sum exactly to the original
-- [ ] Money formatting produces Latin digits in every locale
-- [ ] Every user-facing string is externalised; no literal strings in components
-- [ ] Logical `start`/`end` styling throughout; a lint rule fails the build on `left`/`right` layout properties
-- [ ] Tests cover Clock substitution, proration remainders, and allocation summing exactly
+- [x] A Clock interface returning a calendar date, with two adapters: a system clock pinned to Asia/Karachi, and a fixed clock for tests
+- [x] No date is read ambiently anywhere in the codebase; changing the device timezone does not change what the app considers today
+- [x] Money as a branded integer PKR type; raw numbers are rejected by the type system
+- [x] Money supports proration by days and allocation across parts, with allocation guaranteed to sum exactly to the original
+- [x] Money formatting produces Latin digits in every locale
+- [x] Every user-facing string is externalised; no literal strings in components
+- [x] Logical `start`/`end` styling throughout; a lint rule fails the build on `left`/`right` layout properties
+- [x] Tests cover Clock substitution, proration remainders, and allocation summing exactly

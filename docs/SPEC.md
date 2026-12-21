@@ -192,7 +192,7 @@ immediately.
 - **One role.** Every landlord in a portfolio has identical powers.
 - Exactly one exception: the **Creator** cannot be removed by anyone else, and cannot leave without transferring creator status or deleting the portfolio. This guards the only unrecoverable action in an app with no server.
 - Invites go by email to people who have already signed up, and take effect only on acceptance.
-- **Membership is many-to-many in the data model**; v1 ships no portfolio switcher and simply opens the only portfolio a landlord belongs to.
+- **Membership is many-to-many in the data model**; v1 ships no portfolio switcher. A landlord normally belongs to one portfolio; an invitee belongs to two (their own empty one, auto-created at first sign-in, and the shared one), so the shared one opens: the portfolio with more than one landlord wins, then one they were invited into over one they created, then the most recently joined. Leaving the shared portfolio returns them to their own.
 
 ### Invariants
 

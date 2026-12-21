@@ -1,12 +1,44 @@
 {
   "name": "rentify",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "main": "index.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "prebuild": "expo prebuild --platform android",
+    "typecheck": "tsc --noEmit",
+    "test": "yarn test:unit && yarn test:rules",
+    "test:unit": "jest",
+    "test:rules": "firebase emulators:exec --only firestore --project rentify-rules-test \"jest --config jest.rules.config.js --runInBand\"",
+    "lint": "eslint ."
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC"
+  "dependencies": {
+    "@react-native-firebase/app": "26.4.2",
+    "@react-native-firebase/auth": "26.4.2",
+    "@react-native-firebase/firestore": "26.4.2",
+    "expo": "~58.1.4",
+    "expo-build-properties": "~58.0.12",
+    "expo-dev-client": "~58.0.23",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@firebase/rules-unit-testing": "^5",
+    "@react-native/jest-preset": "0.88.2",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "19.3.4",
+    "eslint": "^9",
+    "firebase": "^11",
+    "firebase-tools": "^14",
+    "jest": "^30.5.2",
+    "jest-expo": "^58.0.17",
+    "react-test-renderer": "19.3.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
 }

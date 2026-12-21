@@ -8,11 +8,11 @@
 
 Requires from the developer: a Firebase project created (Spark plan is sufficient — see ADR-0002), `google-services.json` downloaded (Android app registered, Email/Password auth enabled, Firestore created). No EAS account, SHA fingerprints or iOS files are needed yet. The registered Android package name is `com.rentify.app.development`; the app id must match it. App icon source is `RentifyAppIcon.jpeg` at the project root (flat 1024px; adaptive-icon layers still to be derived). The agent should state exactly what is needed and pause rather than guess.
 
-- [ ] Expo project initialised on the New Architecture, TypeScript, targeting Android only
-- [ ] React Native Firebase app, Firestore and Auth modules installed with their config plugins registered
+- [x] Expo project initialised on the New Architecture, TypeScript, targeting Android only
+- [x] React Native Firebase app, Firestore and Auth modules installed with their config plugins registered
 - [ ] Firebase config files in place and referenced; project connects to live Firestore
-- [ ] Development build made locally with `expo prebuild` / `expo run:android`; Expo Go is not used. EAS profiles are deferred to ticket 20
+- [x] Development build made locally with `expo prebuild` / `expo run:android`; Expo Go is not used. EAS profiles are deferred to ticket 20 (prebuild + `gradlew :app:assembleDebug` verified; `expo run:android` needs a device)
 - [ ] A development build installs and launches on a physical Android device
 - [ ] A placeholder screen writes a document to Firestore and reads it back, proving the connection
-- [ ] Package versions pinned deliberately: React Native Firebase's New Architecture cutover confirmed against its migration guide, not assumed
-- [ ] README records the exact setup steps so the second device can be provisioned without rediscovery
+- [x] Package versions pinned deliberately: React Native Firebase's New Architecture cutover confirmed against its migration guide, not assumed
+- [x] README records the exact setup steps so the second device can be provisioned without rediscovery
