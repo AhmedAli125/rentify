@@ -1,14 +1,16 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { strings as authStrings } from '../auth/strings';
+import { deriveLedger } from '../domain/ledger';
 import { format } from '../domain/money';
 import { listRentals } from '../domain/portfolio';
 import { getLocale } from '../i18n';
 import { usePortfolio } from '../portfolio/usePortfolio';
 import type { PakistanDate } from '../platform/clock';
+import { paymentStrings as p } from '../payments/strings';
 import { rentalStrings as s } from './strings';
 
-export function RentalsListScreen({ today, onAdd, onSignOut }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void }) {
+export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void }) {
   const { status, portfolio } = usePortfolio();
   const rows = listRentals(portfolio, today);
   return (
@@ -18,15 +20,25 @@ export function RentalsListScreen({ today, onAdd, onSignOut }: { today: Pakistan
       <ScrollView contentContainerStyle={styles.list}>
         {status === 'loading' && <Text>{s.loading}</Text>}
         {status !== 'loading' && rows.length === 0 && <Text>{s.empty}</Text>}
-        {rows.map((row) => (
+        {rows.map((row) => {
+          const lease = portfolio.leases.find((l) => l.id === row.leaseId)!;
+          const ledger = deriveLedger(lease, portfolio.charges, portfolio.payments, today);
+          return (
           <View key={row.leaseId} style={styles.row}>
             <Text style={styles.tenant}>{row.tenantName}</Text>
             {row.places.map((place, i) => (
               <Text key={i}>{place}</Text>
             ))}
             <Text>{format(row.rent, getLocale())}</Text>
+            <Text>{ledger.remaining > 0 ? p.remaining(format(ledger.remaining, getLocale())) : p.settled}</Text>
+            {ledger.arrears > 0 && <Text style={styles.note}>{p.arrears(format(ledger.arrears, getLocale()))}</Text>}
+            {ledger.credit > 0 && <Text>{p.credit(format(ledger.credit, getLocale()))}</Text>}
+            <Pressable accessibilityRole="button" accessibilityLabel={p.record} onPress={() => onRecordPayment(row.leaseId)}>
+              <Text style={styles.link}>{p.record}</Text>
+            </Pressable>
           </View>
-        ))}
+          );
+        })}
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel={s.addRental} onPress={onAdd} style={styles.button}>
         <Text style={styles.buttonText}>{s.addRental}</Text>

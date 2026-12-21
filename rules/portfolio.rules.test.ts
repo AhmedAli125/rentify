@@ -197,7 +197,8 @@ describe('payments (ticket 06)', () => {
     const db = env.authenticatedContext('alice').firestore();
     await assertSucceeds(setDoc(doc(db, path), payment));
     await assertSucceeds(getDoc(doc(db, path)));
-    const { chargeId: _omit, ...advance } = { ...payment, target: 'advance' };
+    const advance: Record<string, unknown> = { ...payment, target: 'advance' };
+    delete advance.chargeId;
     await assertSucceeds(setDoc(doc(db, 'portfolios/pA/payments/pay2'), advance));
   });
 

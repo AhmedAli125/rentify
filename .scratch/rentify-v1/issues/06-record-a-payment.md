@@ -10,12 +10,12 @@ Establishes the commands pattern that every later write inherits (ADR-0004): one
 
 Also establishes the ledger derivation: one pure function taking a lease, its charges, its payments and a date, returning every money figure the app displays.
 
-- [ ] A payment records amount, method (cash, bank transfer, JazzCash, Easypaisa, cheque), date received, note, and who recorded it
-- [ ] Date received is separate from date recorded and defaults to today but is editable
-- [ ] Partial payments are accepted normally; the lease shows the remaining amount
-- [ ] A payment that would overpay a charge produces a warning, not a refusal
-- [ ] A payment dated before the lease started produces a warning, not a refusal
-- [ ] Every command writes in a single batch and appends an activity record naming the actor
-- [ ] Payments are soft-deleted, never removed
+- [x] A payment records amount, method (cash, bank transfer, JazzCash, Easypaisa, cheque), date received, note, and who recorded it
+- [x] Date received is separate from date recorded and defaults to today but is editable
+- [x] Partial payments are accepted normally; the lease shows the remaining amount
+- [x] A payment that would overpay a charge produces a warning, not a refusal
+- [x] A payment dated before the lease started produces a warning, not a refusal
+- [x] Every command writes in a single batch and appends an activity record naming the actor
+- [x] Payments are soft-deleted, never removed
 - [ ] Recording works fully offline and survives a force-quit before sync
-- [ ] Ledger derivation is a pure function with no I/O and no ambient clock, tested as tables of cases with no mocks
+- [x] Ledger derivation is a pure function with no I/O and no ambient clock, tested as tables of cases with no mocks

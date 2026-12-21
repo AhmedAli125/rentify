@@ -6,27 +6,31 @@ import { signOut } from './auth/authCommands';
 import { strings } from './auth/strings';
 import { useSession } from './auth/useSession';
 import { PortfolioProvider } from './portfolio/usePortfolio';
-import { systemClock } from './platform/clock';
+import { RecordPaymentScreen } from './payments/RecordPaymentScreen';
+import { systemClock, type Clock } from './platform/clock';
 import { AddRentalScreen } from './rentals/AddRentalScreen';
 import { RentalsListScreen } from './rentals/RentalsListScreen';
 
-const clock = systemClock();
+const defaultClock = systemClock();
 
-function Rentals({ uid, portfolioId }: { uid: string; portfolioId: string }) {
+function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string; clock: Clock }) {
   const [adding, setAdding] = useState(false);
+  const [payingLease, setPayingLease] = useState<string | null>(null);
   const today = clock.today();
   return (
     <PortfolioProvider portfolioId={portfolioId} clock={clock}>
-      {adding ? (
+      {payingLease ? (
+        <RecordPaymentScreen ctx={{ portfolioId, uid }} leaseId={payingLease} today={today} onDone={() => setPayingLease(null)} />
+      ) : adding ? (
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
       ) : (
-        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} />
+        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} />
       )}
     </PortfolioProvider>
   );
 }
 
-export function AppRoot() {
+export function AppRoot({ clock = defaultClock }: { clock?: Clock } = {}) {
   const [attempt, setAttempt] = useState(0);
   const session = useSession(attempt);
 
@@ -49,7 +53,7 @@ export function AppRoot() {
         </View>
       );
     case 'ready':
-      return <Rentals uid={session.uid} portfolioId={session.portfolioId} />;
+      return <Rentals uid={session.uid} portfolioId={session.portfolioId} clock={clock} />;
   }
 }
 
