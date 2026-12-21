@@ -13,6 +13,7 @@ import { PortfolioProvider } from './portfolio/usePortfolio';
 import { RecordPaymentScreen } from './payments/RecordPaymentScreen';
 import { systemClock, type Clock } from './platform/clock';
 import { EndLeaseScreen } from './lease/EndLeaseScreen';
+import { LeaseStatementScreen } from './statement/LeaseStatementScreen';
 import { AddRentalScreen } from './rentals/AddRentalScreen';
 import { HomeScreen } from './home/HomeScreen';
 import { homeStrings } from './home/strings';
@@ -27,6 +28,7 @@ function Rentals({ uid, portfolioId, clock, initialView }: { uid: string; portfo
   const [listing, setListing] = useState(initialView === 'rentals');
   const [adding, setAdding] = useState(false);
   const [payingLease, setPayingLease] = useState<string | null>(null);
+  const [statementLease, setStatementLease] = useState<string | null>(null);
   const [adjustingLease, setAdjustingLease] = useState<string | null>(null);
   const [endingLease, setEndingLease] = useState<string | null>(null);
   const [viewingActivity, setViewingActivity] = useState(false);
@@ -39,6 +41,8 @@ function Rentals({ uid, portfolioId, clock, initialView }: { uid: string; portfo
         <EndLeaseScreen ctx={{ portfolioId, uid }} leaseId={endingLease} today={today} onDone={() => setEndingLease(null)} />
       ) : adjustingLease ? (
         <AdjustFromAdvanceScreen ctx={{ portfolioId, uid }} leaseId={adjustingLease} today={today} onDone={() => setAdjustingLease(null)} />
+      ) : statementLease ? (
+        <LeaseStatementScreen ctx={{ portfolioId, uid }} leaseId={statementLease} today={today} onAdjustFromAdvance={setAdjustingLease} onBack={() => setStatementLease(null)} />
       ) : payingLease ? (
         <RecordPaymentScreen ctx={{ portfolioId, uid }} leaseId={payingLease} today={today} onDone={() => setPayingLease(null)} />
       ) : adding ? (
@@ -47,7 +51,7 @@ function Rentals({ uid, portfolioId, clock, initialView }: { uid: string; portfo
         <HomeScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onOpenRentals={() => setListing(true)} onOpenActivity={() => setViewingActivity(true)} />
       ) : (
         <>
-          <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onAdjustFromAdvance={setAdjustingLease} onEndLease={setEndingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
+          <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onOpenStatement={setStatementLease} onEndLease={setEndingLease} onAdjustFromAdvance={setAdjustingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
           <Pressable accessibilityRole="button" accessibilityLabel={homeStrings.back} onPress={() => setListing(false)} style={styles.activity}>
             <Text style={styles.activityText}>{homeStrings.back}</Text>
           </Pressable>
