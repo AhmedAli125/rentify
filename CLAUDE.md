@@ -44,21 +44,21 @@ conversation.
 
 ## Stack
 
-React Native + Expo (iOS and Android) · React Native Firebase, **not** the Firebase JS SDK
-(ADR-0001) · Firestore with native offline persistence · development builds via EAS, Expo Go
-is unusable · **no Cloud Functions, no backend** — security rules are the entire enforcement
-layer (ADR-0002, ADR-0003).
+React Native + Expo, **Android only** · React Native Firebase, **not** the Firebase JS SDK
+(ADR-0001) · Firebase, **not** Supabase (ADR-0005) · Firestore with native offline
+persistence · **email and password sign-in only** · development builds, built locally for
+now (EAS deferred until distribution), Expo Go is unusable · **no Cloud Functions, no
+backend** — security rules are the entire enforcement layer (ADR-0002, ADR-0003).
 
-Before pinning versions, check `@react-native-google-signin/google-signin` releases and
-React Native Firebase's New Architecture cutover — both have churned recently, and the
-version numbers in the ADRs should be verified rather than trusted.
+Before pinning versions, check React Native Firebase's New Architecture cutover — it has
+churned recently, and the version numbers in the ADRs should be verified rather than trusted.
 
 ## Out of scope for v1
 
 Tenant accounts · payment collection · push notifications · SMS or WhatsApp · photos or
 documents · utility bills · automatic escalation · export or PDF · per-property and
 occupancy reports · Urdu translation · roles beyond the single landlord role · Cloud
-Functions · search or filtering · store submission.
+Functions · search or filtering · store submission · iOS · Google sign-in.
 
 Full list in [`docs/SPEC.md`](./docs/SPEC.md#out-of-scope). If something on it seems
 necessary, that is a conversation to have, not a thing to quietly add.

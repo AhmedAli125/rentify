@@ -41,5 +41,5 @@ Three tickets establish patterns everything after them inherits, so they deserve
 - **05** establishes deterministic charge identifiers (ADR-0002)
 - **06** establishes the commands pattern: validate, batch, log activity, soft delete (ADR-0004)
 
-Requires the developer, in ticket 01: a Firebase project, its config files, an EAS
-account, and Android SHA fingerprints.
+Requires the developer, in ticket 01: a Firebase project (Android app, Email/Password
+auth, Firestore) and its `google-services.json`. EAS is not needed until ticket 20.

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "867634454801",
+    "project_id": "rentify-cd504",
+    "storage_bucket": "rentify-cd504.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:867634454801:android:c45e43f6ed3ec2207decb0",
+        "android_client_info": {
+          "package_name": "com.rentify.app.development"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGy5Fo7gEsZvBZlu8oYfkBGBdtJZWC3UU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

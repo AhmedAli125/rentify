@@ -42,8 +42,8 @@ immediately.
 
 ### Access and identity
 
-1. As a landlord, I want to sign in with my Google account, so that I do not have to create another password.
-2. As a landlord, I want to sign in with email and password, so that I can use the app without a Google account.
+1. ~~Sign in with Google~~ — deferred past v1; email and password is the only sign-in method.
+2. As a landlord, I want to sign in with email and password, so that I need nothing but an email address to use the app.
 3. As a landlord, I want a portfolio created for me on first sign-in, so that I can add a rental immediately.
 4. As a landlord, I want to invite a family member by email, so that they can see the same records I see.
 5. As a landlord, I want an invite to require acceptance, so that access is never granted silently.
@@ -188,7 +188,7 @@ immediately.
 
 ### Access
 
-- Sign-in by Google or email and password.
+- Sign-in by email and password only. Google sign-in is deferred past v1.
 - **One role.** Every landlord in a portfolio has identical powers.
 - Exactly one exception: the **Creator** cannot be removed by anyone else, and cannot leave without transferring creator status or deleting the portfolio. This guards the only unrecoverable action in an app with no server.
 - Invites go by email to people who have already signed up, and take effect only on acceptance.
@@ -216,16 +216,18 @@ happens in real life is a warning, never a block.
 
 ### Platform
 
-- React Native with Expo, targeting Android and iOS.
+- React Native with Expo, targeting **Android only**. iOS is dropped from v1.
 - React Native Firebase, not the Firebase JS SDK, because the JS SDK has no Firestore
-  offline persistence on React Native (ADR-0001). Development builds via EAS; Expo Go is
+  offline persistence on React Native (ADR-0001). Development builds are made locally
+  (`expo prebuild` / `expo run:android`); EAS is deferred until distribution. Expo Go is
   not usable.
 - Firestore documents nested under the portfolio, so security rules make one membership
   check at the portfolio document.
 - **No backend.** No Cloud Functions, no Blaze plan. Security rules are the entire
   enforcement layer (ADR-0002).
 - All dates are calendar dates pinned to Asia/Karachi, never device local time.
-- Distribution is EAS internal, to two devices. No store submission in v1.
+- Distribution is to two Android devices, by a local release build or EAS internal —
+  chosen at ticket 20. No store submission in v1.
 
 ### Localisation
 
@@ -288,6 +290,8 @@ Locked for v1, and deliberately so:
 - Cloud Functions, or any backend
 - Search, filtering, or grouping on the home screen
 - Store submission
+- iOS
+- Google sign-in (email and password only in v1)
 - A custom offline write queue — React Native Firebase already persists and replays writes
 
 ## Further Notes
@@ -302,9 +306,8 @@ Locked for v1, and deliberately so:
   and a couple of megabytes in memory. The architecture holds to roughly 500 units before
   the load-everything sync strategy needs replacing, and that replacement sits behind an
   unchanged interface.
-- **Version churn to check before pinning:** `@react-native-google-signin/google-signin`
-  has moved through several majors recently, and React Native Firebase's New Architecture
-  cutover version should be confirmed against their migration guide rather than trusted
+- **Version churn to check before pinning:** React Native Firebase's New Architecture
+  cutover version should be confirmed against its migration guide rather than trusted
   from this document.
 - **First real test of the product** is entering ten existing units and using it for three
   months against real tenants, before deciding whether it is worth publishing.

@@ -217,10 +217,10 @@ Details in [SPEC.md § Testing Decisions](./SPEC.md#testing-decisions).
 
 | # | Step | Notes |
 |---|---|---|
-| 0 | Project setup | Expo, dev client, EAS, React Native Firebase, New Architecture. i18n scaffolding and logical `start`/`end` styling from the first component |
+| 0 | Project setup | Expo, dev client, local Android builds (EAS deferred), React Native Firebase, New Architecture. i18n scaffolding and logical `start`/`end` styling from the first component |
 | 1 | Clock | Small; everything downstream depends on it being a seam |
 | 2 | Portfolio store | The load-bearing decision — see ADR-0003 |
-| 3 | Auth | Google and email/password; portfolio created on first sign-in |
+| 3 | Auth | Email/password only; portfolio created on first sign-in |
 | 4 | Add a rental | One form creating Property + Unit + Tenant + Lease. Get the ten units in |
 | 5 | Money, Rent schedule | Charge generation, prorated ends |
 | 6 | Ledger | The statement, arrears, credit |
