@@ -18,10 +18,12 @@ export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[
     .filter((c) => c.leaseId === lease.id && !c.deleted && c.month <= month)
     .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
   const live = payments.filter((p) => p.leaseId === lease.id && !p.deleted);
-  const cash = live.filter((p) => p.target === 'charge');
+  const onCharges = live.filter((p) => p.target === 'charge');
+  const cash = onCharges.filter((p) => p.source !== 'advance');
+  const adjustments = onCharges.filter((p) => p.source === 'advance');
 
   const direct = new Map<string, Money>();
-  for (const p of cash) direct.set(p.chargeId!, add(direct.get(p.chargeId!) ?? money(0), p.amount));
+  for (const p of onCharges) direct.set(p.chargeId!, add(direct.get(p.chargeId!) ?? money(0), p.amount));
 
   // Money received for a charge that is deleted or has not begun is not lost: it is credit.
   const known = new Set(begun.map((c) => c.id));
@@ -32,7 +34,8 @@ export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[
     const absorbed = money(Math.min(carry, Math.max(0, c.amount - here)));
     const unpaid = money(Math.max(0, c.amount - here - absorbed));
     carry = money(carry - absorbed + Math.max(0, here - c.amount));
-    return { chargeId: c.id, month: c.month, due: c.amount, paid: subtract(c.amount, unpaid), unpaid };
+    const adjusted = sum(adjustments.filter((p) => p.chargeId === c.id).map((p) => p.amount));
+    return { chargeId: c.id, month: c.month, due: c.amount, paid: subtract(c.amount, unpaid), unpaid, adjusted: money(Math.min(adjusted, c.amount)) };
   });
 
   const closed = (l: LedgerLine) => l.month < month || Number(asOf.slice(8, 10)) > RENT_WINDOW_LAST_DAY;
@@ -48,6 +51,7 @@ export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[
     collection,
     chargedToDate: sum(begun.map((c) => c.amount)),
     paidToDate: sum(cash.map((p) => p.amount)),
+    adjustedToDate: sum(adjustments.map((p) => p.amount)),
     remaining,
     arrears,
     credit: carry,

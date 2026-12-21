@@ -67,4 +67,11 @@ describe('activity feed', () => {
     await openFeed();
     await waitFor(() => screen.getByText(s.empty));
   });
+
+  it('names an advance adjustment rather than showing a generic change (ticket 13)', async () => {
+    fake.docs.set(`${base}/activity/e3`, { type: 'advanceAdjusted', by: 'uid-1', at: at(3000), paymentId: 'pay1', leaseId: 'l1', chargeId: 'l1_2026-02', amount: 30000 });
+    await openFeed();
+    await waitFor(() => screen.getByText(s.describe('advanceAdjusted', 30000, null)));
+    expect(s.describe('advanceAdjusted', 30000, null)).not.toBe(s.describe('nope', null, null));
+  });
 });

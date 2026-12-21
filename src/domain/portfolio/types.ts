@@ -37,13 +37,20 @@ export type Lease = {
 // A month, 'YYYY-MM'.
 export type Month = string;
 
+export type ChargeKind = 'rent' | 'repair' | 'late-fee' | 'other';
+/** The kinds a landlord enters by hand; rent is generated, never typed in as a new charge. */
+export type ManualChargeKind = Exclude<ChargeKind, 'rent'>;
+export const MANUAL_CHARGE_KINDS: readonly ManualChargeKind[] = ['repair', 'late-fee', 'other'];
+
 // A rent charge, id `{leaseId}_{YYYY-MM}` (ADR-0002). `proposedAmount` is what the schedule derived
 // (prorated for a mid-month start); `amount` is what stands: the landlord's typed figure if any.
+// A manual charge (repair, late fee, other) has no proposal: its typed amount is both, its id is
+// `{leaseId}_{kind}-{random}`, and `month` is the month it was added.
 export type Charge = {
   id: string;
   leaseId: string;
   month: Month;
-  kind: 'rent';
+  kind: ChargeKind;
   proposedAmount: Money;
   amount: Money;
   deleted: boolean;
@@ -59,9 +66,12 @@ export type Payment = {
   id: string;
   leaseId: string;
   target: 'charge' | 'advance';
+  /** An Advance Adjustment is a charge payment whose source is the advance, not cash. Absent means cash. */
+  source?: 'cash' | 'advance';
   chargeId: string | null;
   amount: Money;
-  method: PaymentMethod;
+  /** Null for an advance adjustment: no money changed hands. */
+  method: PaymentMethod | null;
   dateReceived: PakistanDate;
   note: string;
   recordedBy: string;

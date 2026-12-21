@@ -4,14 +4,14 @@
 
 **Blocked by:** 07, 12
 
-**Status:** ready-for-agent
+**Status:** done
 
 This one mechanism covers both mid-lease drawdown and the final settlement, which is why the refundability of an advance never has to be declared when the lease is created.
 
-- [ ] An adjustment is a payment against a specific charge whose source is the advance rather than cash
-- [ ] The advance balance decreases and the charge is settled, in one batched write
-- [ ] An adjustment larger than the remaining advance balance is refused
-- [ ] Adjustments are visible as such in the statement, distinguishable from cash payments
-- [ ] Adjustments appear in the activity record like any other write
-- [ ] Adjusting a charge that is already settled produces a warning
-- [ ] Tests cover a partial adjustment, a full adjustment, and exhausting the advance
+- [x] An adjustment is a payment against a specific charge whose source is the advance rather than cash
+- [x] The advance balance decreases and the charge is settled, in one batched write
+- [x] An adjustment larger than the remaining advance balance is refused
+- [x] Adjustments are visible as such in the statement, distinguishable from cash payments
+- [x] Adjustments appear in the activity record like any other write
+- [x] Adjusting a charge that is already settled produces a warning
+- [x] Tests cover a partial adjustment, a full adjustment, and exhausting the advance
