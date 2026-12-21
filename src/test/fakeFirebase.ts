@@ -1,0 +1,74 @@
+// In-memory stand-in for the React Native Firebase native modules (the system boundary).
+// Only what auth tests need. Used via jest.mock factories in each test file.
+export type FakeUser = { uid: string; email: string };
+
+export function createFakeFirebase() {
+  const docs = new Map<string, Record<string, any>>();
+  const accounts = new Map<string, { uid: string; password: string }>();
+  let currentUser: FakeUser | null = null;
+  let listeners: Array<(u: FakeUser | null) => void> = [];
+  let terminated = false;
+  const calls: string[] = [];
+
+  const notify = () => listeners.forEach((l) => l(currentUser));
+
+  const auth = {
+    getAuth: () => ({ get currentUser() { return currentUser; } }),
+    onAuthStateChanged: (_a: unknown, cb: (u: FakeUser | null) => void) => {
+      listeners.push(cb);
+      queueMicrotask(() => cb(currentUser)); // native restores a persisted session asynchronously
+      return () => { listeners = listeners.filter((l) => l !== cb); };
+    },
+    createUserWithEmailAndPassword: async (_a: unknown, email: string, password: string) => {
+      if (accounts.has(email)) throw Object.assign(new Error('exists'), { code: 'auth/email-already-in-use' });
+      const uid = `uid-${accounts.size + 1}`;
+      accounts.set(email, { uid, password });
+      currentUser = { uid, email };
+      notify();
+      return { user: currentUser };
+    },
+    signInWithEmailAndPassword: async (_a: unknown, email: string, password: string) => {
+      const acct = accounts.get(email);
+      if (!acct || acct.password !== password) throw Object.assign(new Error('bad'), { code: 'auth/invalid-credential' });
+      currentUser = { uid: acct.uid, email };
+      notify();
+      return { user: currentUser };
+    },
+    signOut: async () => { calls.push('signOut'); currentUser = null; notify(); },
+  };
+
+  const matchesWhere = (data: any, w: any) => w.op === 'array-contains' && (data[w.field] ?? []).includes(w.value);
+  const firestore = {
+    getFirestore: () => ({}),
+    collection: (_db: unknown, path: string) => ({ path }),
+    doc: (a: any, p1: string) => ({ path: a.path ? `${a.path}/${p1}` : p1 }),
+    where: (field: string, op: string, value: unknown) => ({ field, op, value }),
+    query: (col: { path: string }, ...wheres: any[]) => ({ path: col.path, wheres }),
+    getDocs: async (q: { path: string; wheres: any[] }) => {
+      const docsOut = [...docs.entries()]
+        .filter(([p]) => p.startsWith(`${q.path}/`) && !p.slice(q.path.length + 1).includes('/'))
+        .filter(([, d]) => q.wheres.every((w) => matchesWhere(d, w)))
+        .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
+      return { empty: docsOut.length === 0, docs: docsOut };
+    },
+    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); },
+    serverTimestamp: () => 'SERVER_TS',
+    terminate: async () => { calls.push('terminate'); terminated = true; },
+    clearPersistence: async () => {
+      if (!terminated) throw new Error('must terminate first');
+      calls.push('clearPersistence');
+      docs.clear();
+    },
+  };
+
+  return {
+    auth, firestore, docs, calls,
+    seedAccount: (email: string, password: string, uid: string) => accounts.set(email, { uid, password }),
+    reset: () => { docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; listeners = []; },
+    restoreSession: (u: FakeUser) => { currentUser = u; },
+  };
+}
+
+// jest.mock factories run before imports; they reach the shared instance through here.
+let shared: ReturnType<typeof createFakeFirebase> | undefined;
+export const __fake = () => (shared ??= createFakeFirebase());

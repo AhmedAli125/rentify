@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Membership is many-to-many: a landlord may appear in any number of portfolios.
+    function isMember(portfolioId) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids;
+    }
+
+    match /portfolios/{portfolioId} {
+      // `where memberUids array-contains uid` queries pass because the rule is checked
+      // against the query constraint, not per-document guesswork.
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+
+      // First sign-in: the signer creates a portfolio as its Creator and sole member.
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid];
+
+      // Members may update; the Creator can never be changed or removed (SPEC).
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.memberUids
+        && request.resource.data.createdBy == resource.data.createdBy
+        && resource.data.createdBy in request.resource.data.memberUids;
+
+      // No hard delete in v1.
+      allow delete: if false;
+
+      // Everything under a portfolio: one membership check at the portfolio document.
+      // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
+      match /{collection}/{docId=**} {
+        allow read, write: if isMember(portfolioId);
+      }
+    }
+  }
+}
