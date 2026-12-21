@@ -17,6 +17,7 @@ import {
   terminate,
   where,
 } from '@react-native-firebase/firestore';
+import { publishDirectoryEntry } from '../sharing/sharingCommands';
 
 export type AuthErrorCode = 'invalid-credentials' | 'email-in-use' | 'weak-password' | 'invalid-email' | 'network' | 'unknown';
 
@@ -44,6 +45,7 @@ function translate(e: unknown): AuthError {
 export async function signIn(email: string, password: string): Promise<string> {
   try {
     const cred = await signInWithEmailAndPassword(getAuth(), email.trim(), password);
+    await publishDirectoryEntry(cred.user.uid, email);
     return cred.user.uid;
   } catch (e) {
     throw translate(e);
@@ -53,6 +55,7 @@ export async function signIn(email: string, password: string): Promise<string> {
 export async function register(email: string, password: string): Promise<string> {
   try {
     const cred = await createUserWithEmailAndPassword(getAuth(), email.trim(), password);
+    await publishDirectoryEntry(cred.user.uid, email);
     return cred.user.uid;
   } catch (e) {
     throw translate(e);

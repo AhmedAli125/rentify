@@ -12,6 +12,22 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids;
     }
 
+    // --- Sharing (ticket 17) ---------------------------------------------------------
+    // Landlords publish email -> uid so an inviter can confirm "already signed up" with a
+    // get() by exact email. No list access: the directory cannot be enumerated.
+    match /userEmails/{email} {
+      allow get: if signedIn();
+      allow create, update: if signedIn()
+        && email == request.auth.token.email.lower()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Invites are keyed by the invitee's uid. A pending invite grants no portfolio access.
+    match /{path=**}/invites/{inviteeUid} {
+      allow read: if signedIn() && resource.data.inviteeUid == request.auth.uid;
+    }
+
     match /portfolios/{portfolioId} {
       // `where memberUids array-contains uid` queries pass because the rule is checked
       // against the query constraint, not per-document guesswork.
@@ -22,19 +38,74 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.memberUids == [request.auth.uid];
 
-      // Members may update; the Creator can never be changed or removed (SPEC).
-      allow update: if signedIn()
-        && request.auth.uid in resource.data.memberUids
-        && request.resource.data.createdBy == resource.data.createdBy
-        && resource.data.createdBy in request.resource.data.memberUids;
+      // Updates fall into four shapes (SPEC: one role, Creator is un-removable). Anything
+      // else is refused. memberUids and members must always move together.
+      allow update: if signedIn() && (
+        isOrdinaryUpdate() || isAcceptance() || isRemoval() || isCreatorTransfer()
+      );
+
+
+      function memberKeys(data) { return data.members.keys().toSet(); }
+
+      // Name, etc.: the Creator stays and the member list is untouched.
+      function isOrdinaryUpdate() {
+        return request.auth.uid in resource.data.memberUids
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids == resource.data.memberUids
+          && memberKeys(request.resource.data) == memberKeys(resource.data);
+      }
+
+      // Access begins on acceptance: the invitee adds exactly themselves, and only while
+      // their pending invite still exists (checked against pre-batch state).
+      function isAcceptance() {
+        return !(request.auth.uid in resource.data.memberUids)
+          && exists(/databases/$(database)/documents/portfolios/$(portfolioId)/invites/$(request.auth.uid))
+          && get(/databases/$(database)/documents/portfolios/$(portfolioId)/invites/$(request.auth.uid)).data.status == 'pending'
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
+          && memberKeys(request.resource.data) == memberKeys(resource.data).union([request.auth.uid].toSet());
+      }
+
+      // Any member may remove one landlord (or leave), never the Creator.
+      function isRemoval() {
+        return request.auth.uid in resource.data.memberUids
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+          && request.resource.data.memberUids.toSet().difference(resource.data.memberUids.toSet()).size() == 0
+          && !(resource.data.createdBy in resource.data.memberUids.toSet().difference(request.resource.data.memberUids.toSet()))
+          && memberKeys(request.resource.data) == request.resource.data.memberUids.toSet();
+      }
+
+      // Only the Creator hands over creator status, to another existing member.
+      function isCreatorTransfer() {
+        return request.auth.uid == resource.data.createdBy
+          && request.resource.data.createdBy != resource.data.createdBy
+          && request.resource.data.createdBy in resource.data.memberUids
+          && request.resource.data.memberUids == resource.data.memberUids
+          && memberKeys(request.resource.data) == memberKeys(resource.data);
+      }
+
+      // Invites: members invite people already in the directory and revoke; the invitee
+      // may decline or (via acceptance batch) consume theirs. No updates.
+      match /invites/{inviteeUid} {
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId)
+          && request.resource.data.keys().hasOnly(['inviteeUid', 'email', 'invitedBy', 'status', 'createdAt'])
+          && request.resource.data.inviteeUid == inviteeUid
+          && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && !(inviteeUid in get(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids)
+          && get(/databases/$(database)/documents/userEmails/$(request.resource.data.email)).data.uid == inviteeUid;
+        allow delete: if isMember(portfolioId) || (signedIn() && request.auth.uid == inviteeUid);
+      }
 
       // No hard delete in v1.
       allow delete: if false;
 
       // Everything under a portfolio: one membership check at the portfolio document.
       // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
-      match /{collection}/{docId=**} {
-        allow read, write: if isMember(portfolioId);
+      match /{subcollection}/{docId=**} {
+        allow read, write: if subcollection != 'invites' && isMember(portfolioId);
       }
     }
   }

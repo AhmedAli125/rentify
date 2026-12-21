@@ -38,21 +38,62 @@ export function createFakeFirebase() {
     signOut: async () => { calls.push('signOut'); currentUser = null; notify(); },
   };
 
+  const applyUpdate = (path: string, patch: Record<string, any>) => {
+    const cur = docs.get(path);
+    if (!cur) throw Object.assign(new Error('not-found'), { code: 'firestore/not-found' });
+    const next: Record<string, any> = { ...cur };
+    for (const [key, val] of Object.entries(patch)) {
+      const [top, sub] = key.split('.');
+      if (sub !== undefined) {
+        const map = { ...(next[top] ?? {}) };
+        if (val?.__op === 'delete') delete map[sub]; else map[sub] = val;
+        next[top] = map;
+      } else if (val?.__op === 'union') {
+        next[top] = [...(next[top] ?? []), ...val.v.filter((x: unknown) => !(next[top] ?? []).includes(x))];
+      } else if (val?.__op === 'remove') {
+        next[top] = (next[top] ?? []).filter((x: unknown) => !val.v.includes(x));
+      } else next[top] = val;
+    }
+    docs.set(path, next);
+  };
   const matchesWhere = (data: any, w: any) => w.op === 'array-contains' && (data[w.field] ?? []).includes(w.value);
   const firestore = {
     getFirestore: () => ({}),
     collection: (_db: unknown, path: string) => ({ path }),
     doc: (a: any, p1: string) => ({ path: a.path ? `${a.path}/${p1}` : p1 }),
     where: (field: string, op: string, value: unknown) => ({ field, op, value }),
-    query: (col: { path: string }, ...wheres: any[]) => ({ path: col.path, wheres }),
-    getDocs: async (q: { path: string; wheres: any[] }) => {
+    query: (col: { path?: string; group?: string }, ...wheres: any[]) => ({ ...col, wheres }),
+    getDocs: async (q: { path?: string; group?: string; wheres: any[] }) => {
+      if (q.group) {
+        const hits = [...docs.entries()]
+          .filter(([p]) => p.split('/').slice(-2)[0] === q.group)
+          .filter(([, d]) => q.wheres.every((w) => w.op === '==' ? d[w.field] === w.value : matchesWhere(d, w)))
+          .map(([p, d]) => ({ id: p.split('/').pop()!, ref: { path: p, parent: { parent: { id: p.split('/')[1] } } }, data: () => d }));
+        return { empty: hits.length === 0, docs: hits };
+      }
+      const base = q.path ?? '';
       const docsOut = [...docs.entries()]
-        .filter(([p]) => p.startsWith(`${q.path}/`) && !p.slice(q.path.length + 1).includes('/'))
+        .filter(([p]) => p.startsWith(`${base}/`) && !p.slice(base.length + 1).includes('/'))
         .filter(([, d]) => q.wheres.every((w) => matchesWhere(d, w)))
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },
     setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); },
+    getDoc: async (ref: { path: string }) => ({ exists: () => docs.has(ref.path), data: () => docs.get(ref.path) }),
+    deleteDoc: async (ref: { path: string }) => { docs.delete(ref.path); },
+    updateDoc: async (ref: { path: string }, patch: Record<string, any>) => { applyUpdate(ref.path, patch); },
+    writeBatch: () => {
+      const ops: Array<() => void> = [];
+      return {
+        update: (ref: { path: string }, patch: Record<string, any>) => { ops.push(() => applyUpdate(ref.path, patch)); },
+        delete: (ref: { path: string }) => { ops.push(() => { docs.delete(ref.path); }); },
+        commit: async () => { ops.forEach((o) => o()); },
+      };
+    },
+    collectionGroup: (_db: unknown, id: string) => ({ group: id }),
+    arrayUnion: (...v: unknown[]) => ({ __op: 'union', v }),
+    arrayRemove: (...v: unknown[]) => ({ __op: 'remove', v }),
+    deleteField: () => ({ __op: 'delete' }),
     serverTimestamp: () => 'SERVER_TS',
     terminate: async () => { calls.push('terminate'); terminated = true; },
     clearPersistence: async () => {
