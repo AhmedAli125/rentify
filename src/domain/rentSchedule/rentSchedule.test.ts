@@ -69,6 +69,23 @@ describe('expectedCharges', () => {
     const l = lease({ endDate: pakistanDate('2026-02-20') });
     expect(expectedCharges(l, '2026-06').map((c) => c.month)).toEqual(['2026-01', '2026-02']);
   });
+
+  it('prorates the final month by days up to and including the end date', () => {
+    // 20 of 28 days in February 2026: 30000 * 20 / 28 = 21428.57
+    const l = lease({ endDate: pakistanDate('2026-02-20') });
+    expect(expectedCharges(l, '2026-06').map((c) => c.proposedAmount)).toEqual([30000, 21429]);
+  });
+
+  it('charges the full final month when the lease ends on the last day of it', () => {
+    const l = lease({ endDate: pakistanDate('2026-02-28') });
+    expect(expectedCharges(l, '2026-06').map((c) => c.proposedAmount)).toEqual([30000, 30000]);
+  });
+
+  it('prorates a lease that starts and ends in the same month by the days it ran', () => {
+    // 11 of 31 days (10th to 20th inclusive): 31000 * 11 / 31 = 11000
+    const l = lease({ startDate: pakistanDate('2026-01-10'), endDate: pakistanDate('2026-01-20'), rentPeriods: [{ effectiveFrom: '2026-01', amount: money(31000) }] });
+    expect(expectedCharges(l, '2026-06').map((c) => c.proposedAmount)).toEqual([11000]);
+  });
 });
 
 describe('missingCharges', () => {

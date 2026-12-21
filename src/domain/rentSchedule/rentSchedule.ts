@@ -38,11 +38,11 @@ export function expectedCharges(lease: Lease, through: Month): ExpectedCharge[] 
   const out: ExpectedCharge[] = [];
   for (let month = first; month <= last; month = nextMonth(month)) {
     let amount = rentFor(lease, month);
-    const startDay = Number(lease.startDate.slice(8, 10));
-    if (month === first && startDay > 1) {
-      const days = daysInMonth(month);
-      amount = prorate(amount, days - startDay + 1, days);
-    }
+    // The days the lease actually ran in this month, inclusive of both the start and end days.
+    const days = daysInMonth(month);
+    const from = month === first ? Number(lease.startDate.slice(8, 10)) : 1;
+    const to = lease.endDate && monthOf(lease.endDate) === month ? Number(lease.endDate.slice(8, 10)) : days;
+    if (from > 1 || to < days) amount = prorate(amount, to - from + 1, days);
     out.push({ id: chargeId(lease.id, month), leaseId: lease.id, month, proposedAmount: amount });
   }
   return out;

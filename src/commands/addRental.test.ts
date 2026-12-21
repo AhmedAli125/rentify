@@ -65,7 +65,7 @@ describe('addRental', () => {
     const second = readBack();
     const [u1, u2] = second.units.map((u) => u.id);
     // free the first unit by ending its lease, then rent both together
-    const ended = { ...second, leases: second.leases.map((l) => ({ ...l, endDate: pakistanDate('2026-02-01') })) };
+    const ended = { ...second, leases: second.leases.map((l) => ({ ...l, endDate: pakistanDate('2026-01-05') })) };
 
     const id = await addRental(ctx, ended, input({ place: { kind: 'existing', unitIds: [u1, u2] }, tenant: { name: 'Shopkeeper', phone: '2' }, rent: money(50000) }));
 
@@ -88,11 +88,38 @@ describe('addRental', () => {
   it('allows a new lease on a unit whose earlier lease has ended', async () => {
     await addRental(ctx, emptyPortfolio, input());
     const p = readBack();
-    const ended = { ...p, leases: p.leases.map((l) => ({ ...l, endDate: pakistanDate('2026-06-01') })) };
+    const ended = { ...p, leases: p.leases.map((l) => ({ ...l, endDate: pakistanDate('2026-01-09') })) };
 
     await expect(
       addRental(ctx, ended, input({ place: { kind: 'existing', unitIds: [p.units[0].id] }, tenant: { name: 'Next', phone: '3' } })),
     ).resolves.toBeTruthy();
+  });
+
+  it('judges occupancy as of the new lease start: a lease still running that day blocks it', async () => {
+    await addRental(ctx, emptyPortfolio, input());
+    const p = readBack();
+    const endsOn = (date: string) => ({ ...p, leases: p.leases.map((l) => ({ ...l, endDate: pakistanDate(date) })) });
+    const again = (portfolio: Portfolio) => addRental(ctx, portfolio, input({ place: { kind: 'existing', unitIds: [p.units[0].id] }, tenant: { name: 'Next', phone: '3' } }));
+
+    await expect(again(endsOn('2026-01-10'))).rejects.toMatchObject({ code: 'unit-occupied' }); // runs through its end date
+    await expect(again(endsOn('2026-01-09'))).resolves.toBeTruthy();
+  });
+
+  it('reuses an existing tenant record instead of creating a second one', async () => {
+    await addRental(ctx, emptyPortfolio, input());
+    const p = readBack();
+    const ended = { ...p, leases: p.leases.map((l) => ({ ...l, endDate: pakistanDate('2026-01-09') })) };
+
+    const id = await addRental(ctx, ended, input({ place: { kind: 'existing', unitIds: [p.units[0].id] }, tenant: { existingId: p.tenants[0].id } }));
+
+    const after = readBack();
+    expect(after.tenants).toHaveLength(1);
+    expect(after.leases.find((l) => l.id === id)!.tenantId).toBe(p.tenants[0].id);
+  });
+
+  it('refuses an existing tenant that is not in the portfolio', async () => {
+    await expect(addRental(ctx, emptyPortfolio, input({ tenant: { existingId: 'nobody' } }))).rejects.toMatchObject({ code: 'tenant-not-found' });
+    expect(fake.docs.size).toBe(0);
   });
 
   it.each([

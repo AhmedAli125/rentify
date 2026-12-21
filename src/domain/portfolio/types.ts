@@ -1,10 +1,11 @@
 import type { Money } from '../money';
 import type { PakistanDate } from '../../platform/clock';
 
-export type Property = { id: string; address: string };
+// `archived` hides a place that carries history from new use without erasing it (ticket 15).
+export type Property = { id: string; address: string; archived?: boolean };
 
 // `implicit` marks the one unit a property gets silently; it is hidden until a second unit exists.
-export type Unit = { id: string; propertyId: string; name: string; implicit: boolean };
+export type Unit = { id: string; propertyId: string; name: string; implicit: boolean; archived?: boolean };
 
 export type Tenant = {
   id: string;

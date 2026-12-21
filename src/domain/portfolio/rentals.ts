@@ -2,7 +2,7 @@ import type { Money } from '../money';
 import type { PakistanDate } from '../../platform/clock';
 import type { Lease, Portfolio } from './types';
 
-export type RentalRow = { leaseId: string; tenantName: string; places: string[]; rent: Money };
+export type RentalRow = { leaseId: string; tenantName: string; places: string[]; rent: Money; /** The last day it ran, once that day has passed; null while it is still running. */ endedOn: PakistanDate | null; /** The last day it runs, while it is still running and has one; otherwise null. */ endsOn: PakistanDate | null };
 
 // The rent period in effect on `asOf`: the latest one whose month has begun.
 export function currentRent(lease: Lease, asOf: PakistanDate): Money {
@@ -12,10 +12,23 @@ export function currentRent(lease: Lease, asOf: PakistanDate): Money {
   return period.amount;
 }
 
-const isActive = (lease: Lease) => !lease.deleted && lease.endDate === null;
+/**
+ * The one answer to "is this lease still running?" (ticket 15). `endDate` is the last day the lease
+ * runs: a renewal moves it later, ending a lease early moves it to the move-out day, and null means
+ * open-ended. The lease runs through that day and has ended from the next. Home, add-rental and the
+ * rent schedule all go through here, so the three never disagree.
+ */
+export const isRunning = (lease: Lease, asOf: PakistanDate): boolean => !lease.deleted && (lease.endDate === null || lease.endDate >= asOf);
 
-export function activeLeaseOnUnit(portfolio: Portfolio, unitId: string): Lease | undefined {
-  return portfolio.leases.find((l) => isActive(l) && l.unitIds.includes(unitId));
+export function activeLeaseOnUnit(portfolio: Portfolio, unitId: string, asOf: PakistanDate): Lease | undefined {
+  return portfolio.leases.find((l) => isRunning(l, asOf) && l.unitIds.includes(unitId));
+}
+
+/** Every live lease the tenant has had, newest first: the same tenant record outlives its leases. */
+export function tenantLeases(portfolio: Portfolio, tenantId: string): Lease[] {
+  return portfolio.leases
+    .filter((l) => !l.deleted && l.tenantId === tenantId)
+    .sort((a, b) => (a.startDate < b.startDate ? 1 : a.startDate > b.startDate ? -1 : 0));
 }
 
 export function listRentals(portfolio: Portfolio, asOf: PakistanDate): RentalRow[] {
@@ -26,6 +39,8 @@ export function listRentals(portfolio: Portfolio, asOf: PakistanDate): RentalRow
       tenantName: portfolio.tenants.find((t) => t.id === lease.tenantId)?.name ?? '',
       places: lease.unitIds.map((id) => placeName(portfolio, id)),
       rent: currentRent(lease, asOf),
+      endedOn: isRunning(lease, asOf) ? null : lease.endDate,
+      endsOn: isRunning(lease, asOf) ? lease.endDate : null,
     }));
 }
 
