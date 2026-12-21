@@ -1,11 +1,14 @@
 import { add, money, subtract, type Money } from '../money';
 import type { Charge, Lease, Payment } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
-import type { LedgerLine, LedgerView } from './types';
+import type { CollectionState, LedgerLine, LedgerView } from './types';
 
 const RENT_WINDOW_LAST_DAY = 15;
 const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
 
+// Allocation rule (deterministic): a payment goes to the charge it names. Whatever exceeds that
+// charge becomes credit, and credit is applied to the oldest outstanding charge first (by month).
+// Never to the advance, which is a separate balance.
 // The one place every money figure comes from (pure: no I/O, no clock). The advance is its own
 // balance: payments aimed at it never touch the ledger figures. Overpayment on a charge becomes
 // credit that absorbs the following charges, oldest first.
@@ -36,8 +39,13 @@ export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[
   const remaining = sum(lines.map((l) => l.unpaid));
   const arrears = sum(lines.filter(closed).map((l) => l.unpaid));
 
+  const anyPaid = lines.some((l) => l.paid > 0);
+  const collection: CollectionState =
+    arrears > 0 ? 'arrears' : remaining === 0 ? 'settled' : anyPaid ? 'partly-paid' : 'in-window';
+
   return {
     lines,
+    collection,
     chargedToDate: sum(begun.map((c) => c.amount)),
     paidToDate: sum(cash.map((p) => p.amount)),
     remaining,

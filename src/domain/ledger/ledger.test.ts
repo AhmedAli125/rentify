@@ -1,6 +1,6 @@
 import { money } from '../money';
 import type { Charge, Lease } from '../portfolio';
-import { pakistanDate } from '../../platform/clock';
+import { fixedClock, pakistanDate } from '../../platform/clock';
 import { deriveLedger } from './ledger';
 import type { Payment } from './types';
 
@@ -59,5 +59,46 @@ describe('deriveLedger', () => {
     const view = deriveLedger(lease, [other], [pay(1, 'l2_2026-01', { leaseId: 'l2' })], pakistanDate('2026-01-20'));
     expect(view.chargedToDate).toBe(0);
     expect(view.paidToDate).toBe(0);
+  });
+});
+
+// Ticket 07: the collection state at any date. The date comes from the fixed clock, not the wall.
+describe('collection state', () => {
+  const stateOn = (clockDate: string, charges: Charge[], payments: Payment[]) =>
+    deriveLedger(lease, charges, payments, fixedClock(clockDate).today()).collection;
+  const jan = [charge('2026-01', 30000)];
+
+  it.each([
+    ['1st, nothing paid', '2026-01-01', [], 'in-window'],
+    ['the 15th, nothing paid: window still open', '2026-01-15', [], 'in-window'],
+    ['the 16th, nothing paid: arrears, no grace', '2026-01-16', [], 'arrears'],
+    ['part paid inside the window', '2026-01-10', [pay(12000, 'l1_2026-01')], 'partly-paid'],
+    ['part paid on the 15th', '2026-01-15', [pay(12000, 'l1_2026-01')], 'partly-paid'],
+    ['part paid on the 16th: remainder is arrears', '2026-01-16', [pay(12000, 'l1_2026-01')], 'arrears'],
+    ['fully paid inside the window', '2026-01-03', [pay(30000, 'l1_2026-01')], 'settled'],
+    ['fully paid late clears arrears', '2026-01-20', [pay(30000, 'l1_2026-01')], 'settled'],
+    ['nothing charged', '2026-01-01', [], 'in-window'],
+  ] as const)('%s', (_n, date, payments, expected) => {
+    const charges = _n === 'nothing charged' ? [] : jan;
+    const want = _n === 'nothing charged' ? 'settled' : expected;
+    expect(stateOn(date, charges, [...payments])).toBe(want);
+  });
+
+  it('the advance does not change the collection state', () => {
+    expect(stateOn('2026-01-20', jan, [pay(60000, null)])).toBe('arrears');
+  });
+
+  it('several months of arrears accumulate and one payment does not skip the oldest', () => {
+    const charges = [charge('2026-01', 30000), charge('2026-02', 30000), charge('2026-03', 30000)];
+    const view = deriveLedger(lease, charges, [pay(10000, 'l1_2026-02')], fixedClock('2026-03-20').today());
+    expect(view.arrears).toBe(80000);
+    expect(view.lines.map((l) => l.unpaid)).toEqual([30000, 20000, 30000]);
+  });
+
+  it('credit is allocated to the oldest outstanding charge first, deterministically', () => {
+    const charges = [charge('2026-01', 30000), charge('2026-02', 30000), charge('2026-03', 30000)];
+    const view = deriveLedger(lease, charges, [pay(50000, 'l1_2026-01')], fixedClock('2026-03-02').today());
+    expect(view.lines.map((l) => l.unpaid)).toEqual([0, 10000, 30000]);
+    expect(view.credit).toBe(0);
   });
 });
