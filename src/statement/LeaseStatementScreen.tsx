@@ -31,7 +31,7 @@ export function LeaseStatementScreen({ ctx, leaseId, today, onAdjustFromAdvance,
 
   const tenant = portfolio.tenants.find((t) => t.id === lease.tenantId)?.name ?? '';
   const statement = deriveStatement(lease, portfolio.charges, portfolio.payments, today);
-  const payDay = expectedPayDay(lease, portfolio.payments);
+  const payDay = expectedPayDay(lease, portfolio.payments, portfolio.charges);
 
   return (
     <View style={styles.container}>

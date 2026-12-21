@@ -8,7 +8,7 @@ import type { Deduction, SettlementView } from './types';
 const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
 
 /**
- * The reckoning at move-out (pure: no I/O, no clock): advance held, less arrears, less itemised
+ * The reckoning when the lease ends (pure: no I/O, no clock): advance held, less arrears, less itemised
  * deductions. The Advance stays its own balance; arrears come from the Ledger and the advance from
  * deriveAdvance, and neither is ever folded into the other. Arrears here is everything still unpaid
  * on the lease, including a final month whose rent window has not yet closed: the tenant has gone.

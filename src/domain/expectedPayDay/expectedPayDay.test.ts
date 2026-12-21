@@ -1,5 +1,5 @@
 import { money } from '../money';
-import type { Lease, Payment } from '../portfolio';
+import type { Charge, Lease, Payment } from '../portfolio';
 import { pakistanDate } from '../../platform/clock';
 import { expectedPayDay } from './expectedPayDay';
 
@@ -39,6 +39,23 @@ const cases: Case[] = [
   { name: 'override wins over the median', lease: lease('2026-01-01', { expectedPayDayOverride: 2 }), payments: days('09', '09', '09'), day: 2 },
   { name: 'null override means none', lease: lease('2026-01-01', { expectedPayDayOverride: null }), payments: [], day: 6 },
 ];
+
+describe('expectedPayDay: only cash rent payments teach it', () => {
+  const l = lease('2026-01-01');
+  const rentPays = days('03', '03', '03');
+
+  it('ignores advance adjustments (no money changed hands)', () => {
+    const adjustment = pay('2026-03-20', { source: 'advance', method: null });
+    expect(expectedPayDay(l, [...rentPays, adjustment, adjustment, adjustment])).toBe(4);
+  });
+
+  it('ignores payments against repairs and late fees', () => {
+    const charges = [{ id: 'l1_repair-1', leaseId: 'l1', kind: 'repair' }, { id: 'l1_late-fee-1', leaseId: 'l1', kind: 'late-fee' }] as Charge[];
+    const repair = pay('2026-03-20', { chargeId: 'l1_repair-1' });
+    const fee = pay('2026-03-21', { chargeId: 'l1_late-fee-1' });
+    expect(expectedPayDay(l, [...rentPays, repair, repair, fee], charges)).toBe(4);
+  });
+});
 
 describe('expectedPayDay', () => {
   it.each(cases)('$name', ({ lease: l, payments, day }) => {

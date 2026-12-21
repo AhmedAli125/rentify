@@ -1,6 +1,6 @@
 // Expected Pay Day: the day of the month a tenant is likely to pay, learned from when they have
 // actually paid (SPEC: Expected Pay Day). Pure: no clock, no I/O.
-import type { Lease, Payment } from '../portfolio';
+import type { Charge, Lease, Payment } from '../portfolio';
 
 export type DayOfMonth = number;
 
@@ -25,13 +25,15 @@ function median(days: number[]): number {
  * plus five. With three or more: median day of the last six, plus one. Both are clamped into the rent
  * window (1st to 15th), so a tenant who habitually pays on the 20th is expected on the 15th and
  * surfaces as arrears on the 16th, not as "expected today". Uses `dateReceived`, never when it was
- * recorded; soft-deleted payments and payments to the advance do not count.
+ * recorded. Only cash received for rent teaches it: soft-deleted payments, payments to the advance,
+ * Advance Adjustments (no money changed hands) and payments against repairs or late fees do not count.
  */
-export function expectedPayDay(lease: Lease, payments: Payment[]): DayOfMonth {
+export function expectedPayDay(lease: Lease, payments: Payment[], charges: Charge[] = []): DayOfMonth {
   if (lease.expectedPayDayOverride != null) return lease.expectedPayDayOverride;
 
+  const nonRent = new Set(charges.filter((c) => c.kind !== 'rent').map((c) => c.id));
   const rent = payments
-    .filter((p) => p.leaseId === lease.id && !p.deleted && p.target === 'charge')
+    .filter((p) => p.leaseId === lease.id && !p.deleted && p.target === 'charge' && p.source !== 'advance' && !nonRent.has(p.chargeId ?? ''))
     .sort((a, b) => (a.dateReceived < b.dateReceived ? -1 : a.dateReceived > b.dateReceived ? 1 : 0));
 
   if (rent.length < MIN_PAYMENTS_TO_LEARN) return clampIntoWindow(dayOf(lease.startDate) + FALLBACK_DAYS_AFTER_START);

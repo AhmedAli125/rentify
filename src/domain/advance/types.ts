@@ -11,7 +11,7 @@ export type AdvanceView = {
   agreed: Money;
   received: Money;
   /** Agreed but not yet received; never negative. */
-  outstanding: Money;
+  toReceive: Money;
   /** Total drawn out of the advance to settle charges. */
   adjusted: Money;
   /** What the landlord is holding now: received less adjusted. */

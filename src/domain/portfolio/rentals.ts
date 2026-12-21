@@ -14,7 +14,7 @@ export function currentRent(lease: Lease, asOf: PakistanDate): Money {
 
 /**
  * The one answer to "is this lease still running?" (ticket 15). `endDate` is the last day the lease
- * runs: a renewal moves it later, ending a lease early moves it to the move-out day, and null means
+ * runs: a renewal moves it later, ending a lease early moves it to the last day of the lease, and null means
  * open-ended. The lease runs through that day and has ended from the next. Home, add-rental and the
  * rent schedule all go through here, so the three never disagree.
  */

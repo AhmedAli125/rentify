@@ -64,7 +64,7 @@ export async function setExpectedPayDayOverride(ctx: CommandContext, lease: Leas
 }
 
 /**
- * Ends a lease: `endDate` becomes the last day it runs (the move-out day). Deletes nothing: the lease,
+ * Ends a lease: `endDate` becomes the last day it runs. Deletes nothing: the lease,
  * its charges, payments and tenant all stay, and payments keep being accepted. The final month's rent is
  * re-proposed prorated by days (a typed amount still wins), and rent charges generated for later months
  * are soft-deleted. Owing money is a warning, not a refusal: the returned `arrears` is what is still

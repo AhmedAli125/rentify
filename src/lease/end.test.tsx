@@ -38,7 +38,7 @@ describe('ending a lease', () => {
     await waitFor(() => screen.getByRole('button', { name: s.open }));
     await fireEvent.press(screen.getByRole('button', { name: s.open }));
 
-    // The lease runs through its end date: a move-out on the 14th leaves 14 of 28 days, proposed 15000.
+    // The lease runs through its end date: ending on the 14th leaves 14 of 28 days, proposed 15000.
     await type(s.date, '2026-02-14');
     await waitFor(() => screen.getByText(s.finalMonth('Rs 15,000')));
     expect(screen.getByText(s.arrearsWarning('Rs 15,000'))).toBeTruthy();
@@ -76,7 +76,7 @@ describe('ending a lease', () => {
     expect(screen.queryByText(/still owes/)).toBeNull();
   });
 
-  it('refuses a move-out date before the lease started, without ending it', async () => {
+  it('refuses a last day before the lease started, without ending it', async () => {
     await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-15')} />);
     await waitFor(() => screen.getByRole('button', { name: s.open }));
     await fireEvent.press(screen.getByRole('button', { name: s.open }));
@@ -86,7 +86,7 @@ describe('ending a lease', () => {
     expect(fake.docs.get(`${base}/leases/l1`)!.endDate).toBeNull();
   });
 
-  it('ending on the move-out day itself shows when the lease ends, until that day has passed', async () => {
+  it('ending on the last day of the lease itself shows when the lease ends, until that day has passed', async () => {
     await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-15')} />);
     await waitFor(() => screen.getByRole('button', { name: s.open }));
     await fireEvent.press(screen.getByRole('button', { name: s.open }));

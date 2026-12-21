@@ -3,7 +3,7 @@ export type { Payment, PaymentMethod } from '../portfolio';
 
 // One charge on the statement, with what has been put against it (cash directly, plus any credit
 // carried from earlier overpayments).
-export type LedgerLine = { chargeId: string; month: string; due: Money; paid: Money; unpaid: Money; /** Part of `paid` that came out of the advance. */ adjusted: Money };
+export type LedgerLine = { chargeId: string; month: string; charged: Money; paid: Money; unpaid: Money; /** Part of `paid` that came out of the advance. */ adjusted: Money };
 
 /** Where a lease stands on collection at a date. Arrears wins over everything: the 16th has no grace. */
 export type CollectionState = 'settled' | 'in-window' | 'partly-paid' | 'arrears';
@@ -23,5 +23,5 @@ export type LedgerView = {
   advanceAgreed: Money;
   advanceReceived: Money;
   collection: CollectionState;
-  status: 'settled' | 'due' | 'arrears';
+  status: 'settled' | 'unpaid' | 'arrears';
 };

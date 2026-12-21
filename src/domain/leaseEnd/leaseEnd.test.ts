@@ -27,7 +27,7 @@ describe('planEnd', () => {
     expect(planEnd(p, p.leases[0], d('2026-03-10'), d('2026-02-20')).finalCharge).toBeNull();
   });
 
-  it('withdraws rent charges for months after the move-out month, as soft-deletes', () => {
+  it('withdraws rent charges for months after the final month, as soft-deletes', () => {
     const p = world(lease(), [charge('2026-01'), charge('2026-02'), charge('2026-03')]);
     const plan = planEnd(p, p.leases[0], d('2026-01-31'), d('2026-03-05'));
     expect(plan.withdrawn).toEqual(['l1_2026-02', 'l1_2026-03']);

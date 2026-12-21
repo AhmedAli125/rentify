@@ -48,7 +48,7 @@ describe('endLease', () => {
     expect(stored('charges/l1_2026-02')).toMatchObject({ proposedAmount: 15000, amountOverride: 18000 });
   });
 
-  it('soft-deletes rent charges generated for months after move-out, never hard-deletes', async () => {
+  it('soft-deletes rent charges generated for months after the lease ends, never hard-deletes', async () => {
     await endLease(ctx, readBack(), 'l1', d('2026-02-14'), d('2026-03-05'));
     expect(stored('charges/l1_2026-03')).toMatchObject({ deleted: true });
     expect(stored('charges/l1_2026-01').deleted).toBe(false);
@@ -94,7 +94,7 @@ describe('endLease', () => {
     await expect(endLease(ctx, readBack(), 'nope', d('2026-01-20'), d('2026-02-15'))).rejects.toEqual(new LeaseError('lease-not-found'));
   });
 
-  it('ending early moves a term end earlier; the lease runs until the move-out day', async () => {
+  it('ending early moves a term end earlier; the lease runs until the last day of the lease', async () => {
     fake.docs.set(`${base}/leases/l1`, { ...stored('leases/l1'), endDate: '2026-12-31' });
     await endLease(ctx, readBack(), 'l1', d('2026-03-20'), d('2026-03-01'));
     expect(stored('leases/l1').endDate).toBe('2026-03-20');

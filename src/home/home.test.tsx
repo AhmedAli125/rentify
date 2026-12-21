@@ -56,7 +56,7 @@ describe('the home screen', () => {
     const cards = screen.getAllByTestId('home-card');
     expect(cards.map((c) => within(c).queryByText(/^(Late|Today|Expiring|Rest)$/)?.props.children ?? 'vacant')).toEqual(['Late', 'Today', 'Expiring', 'vacant', 'Rest']);
     expect(within(cards[0]).getByText(s.state('arrears'))).toBeTruthy();
-    expect(within(cards[0]).getByText(s.outstanding('Rs 50,000'))).toBeTruthy();
+    expect(within(cards[0]).getByText(s.remaining('Rs 50,000'))).toBeTruthy();
     expect(within(cards[0]).getByText('House 3')).toBeTruthy();
     expect(within(cards[1]).getByText(s.expectedToday)).toBeTruthy();
     expect(within(cards[2]).getByText(s.expiresOn('2026-03-01'))).toBeTruthy();

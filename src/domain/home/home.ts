@@ -8,15 +8,15 @@ import type { PakistanDate } from '../../platform/clock';
 
 const EXPIRY_HORIZON_DAYS = 30;
 
-export type Urgency = 'overdue' | 'expected-today' | 'expiring' | 'vacant' | 'other';
+export type Urgency = 'arrears' | 'expected-today' | 'expiring' | 'vacant' | 'other';
 
 export type LeaseCard = {
   kind: 'lease';
   leaseId: string;
   tenantName: string;
   places: string[];
-  /** Unpaid across every charge begun so far (the ledger's `remaining`). */
-  outstanding: Money;
+  /** Unpaid across every charge begun so far, inside the rent window or not (the ledger's `remaining`; not Arrears). */
+  remaining: Money;
   arrears: Money;
   collection: CollectionState;
   urgency: Exclude<Urgency, 'vacant'>;
@@ -33,7 +33,7 @@ export type HomeView = { collected: Money; expected: Money; cards: HomeCard[] };
 const dayNumber = (date: string): number => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
 const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from);
 
-const RANK: Record<Urgency, number> = { overdue: 0, 'expected-today': 1, expiring: 2, vacant: 3, other: 4 };
+const RANK: Record<Urgency, number> = { arrears: 0, 'expected-today': 1, expiring: 2, vacant: 3, other: 4 };
 
 export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView {
   const month = today.slice(0, 7);
@@ -43,20 +43,26 @@ export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView 
   const live = portfolio.leases.filter((l) => !l.deleted);
 
   const leaseCards: LeaseCard[] = [];
-  const dues: Money[] = [];
+  const charged: Money[] = [];
   const received: Money[] = [];
   for (const lease of live) {
     const ledger = deriveLedger(lease, portfolio.charges, portfolio.payments, today);
     for (const line of ledger.lines.filter((l) => l.month === month)) {
-      dues.push(line.due);
-      received.push(line.paid);
+      charged.push(line.charged);
+    }
+    // Collected is cash actually received against this month's charges (SPEC: collected versus
+    // expected). Advance Adjustments move no cash and credit carried from an earlier overpayment was
+    // received earlier, so neither counts; line.paid, which includes both, is not used.
+    const thisMonth = new Set(portfolio.charges.filter((c) => c.leaseId === lease.id && !c.deleted && c.month === month).map((c) => c.id));
+    for (const p of portfolio.payments) {
+      if (p.leaseId === lease.id && !p.deleted && p.target === 'charge' && p.source !== 'advance' && thisMonth.has(p.chargeId ?? '')) received.push(p.amount);
     }
     const ended = !isRunning(lease, today);
     if (ended && ledger.remaining <= 0) continue;
     const expiring = !ended && lease.endDate !== null && daysBetween(today, lease.endDate) <= EXPIRY_HORIZON_DAYS;
     const urgency: LeaseCard['urgency'] =
-      ledger.collection === 'arrears' ? 'overdue'
-      : ledger.remaining > 0 && Number(today.slice(8, 10)) === expectedPayDay(lease, portfolio.payments) ? 'expected-today'
+      ledger.collection === 'arrears' ? 'arrears'
+      : ledger.remaining > 0 && Number(today.slice(8, 10)) === expectedPayDay(lease, portfolio.payments, portfolio.charges) ? 'expected-today'
       : expiring ? 'expiring'
       : 'other';
     leaseCards.push({
@@ -64,7 +70,7 @@ export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView 
       leaseId: lease.id,
       tenantName: portfolio.tenants.find((t) => t.id === lease.tenantId)?.name ?? '',
       places: lease.unitIds.map((id) => placeName(portfolio, id)),
-      outstanding: ledger.remaining,
+      remaining: ledger.remaining,
       arrears: ledger.arrears,
       collection: ledger.collection,
       urgency,
@@ -80,7 +86,7 @@ export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView 
 
   const within = (a: HomeCard, b: HomeCard): number => {
     if (a.kind !== 'lease' || b.kind !== 'lease') return 0;
-    if (a.urgency === 'overdue') return b.arrears - a.arrears;
+    if (a.urgency === 'arrears') return b.arrears - a.arrears;
     if (a.urgency === 'expiring') return (a.expiresOn! < b.expiresOn! ? -1 : a.expiresOn! > b.expiresOn! ? 1 : 0);
     return 0;
   };
@@ -89,5 +95,5 @@ export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView 
     .sort((a, b) => RANK[a.card.urgency] - RANK[b.card.urgency] || within(a.card, b.card) || a.i - b.i)
     .map(({ card }) => card);
 
-  return { collected: sum(received), expected: sum(dues), cards };
+  return { collected: sum(received), expected: sum(charged), cards };
 }

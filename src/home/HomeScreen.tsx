@@ -26,13 +26,13 @@ const money = (amount: Money) => format(amount, getLocale());
 
 function LeaseRow({ card, onRecordPayment }: { card: LeaseCard; onRecordPayment: (leaseId: string) => void }) {
   return (
-    <View testID="home-card" style={[styles.card, card.urgency === 'overdue' && styles.overdue]}>
+    <View testID="home-card" style={[styles.card, card.urgency === 'arrears' && styles.inArrears]}>
       <Text style={styles.tenant}>{card.tenantName}</Text>
       {card.places.map((place, i) => (
         <Text key={i}>{place}</Text>
       ))}
       <Text style={styles.state}>{s.state(card.collection)}</Text>
-      {card.outstanding > 0 && <Text>{s.outstanding(money(card.outstanding))}</Text>}
+      {card.remaining > 0 && <Text>{s.remaining(money(card.remaining))}</Text>}
       {card.urgency === 'expected-today' && <Text style={styles.note}>{s.expectedToday}</Text>}
       {card.ended && <Text style={styles.note}>{s.endedLease}</Text>}
       {card.expiresOn && <Text style={styles.note}>{s.expiresOn(card.expiresOn)}</Text>}
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   note: { color: '#8A5A00' },
   list: { gap: 12 },
   card: { borderWidth: 1, borderColor: '#B8B3A3', borderRadius: 8, padding: 12, gap: 2 },
-  overdue: { borderColor: '#9B2C2C' },
+  inArrears: { borderColor: '#9B2C2C' },
   tenant: { fontWeight: '600' },
   state: { fontWeight: '600' },
   button: { backgroundColor: '#0F4C45', paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
