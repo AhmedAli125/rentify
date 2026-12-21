@@ -8,8 +8,9 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
     "typecheck": "tsc --noEmit",
-    "test": "jest",
-    "test:rules": "firebase emulators:exec --only firestore --project rentify-rules-test \"jest --config jest.rules.config.js\"",
+    "test": "yarn test:unit && yarn test:rules",
+    "test:unit": "jest",
+    "test:rules": "firebase emulators:exec --only firestore --project rentify-rules-test \"jest --config jest.rules.config.js --runInBand\"",
     "lint": "eslint ."
   },
   "dependencies": {

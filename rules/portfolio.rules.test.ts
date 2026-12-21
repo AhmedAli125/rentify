@@ -1,20 +1,16 @@
 import {
   assertFails,
   assertSucceeds,
-  initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { readFileSync } from 'fs';
-import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
-setLogLevel('error'); // denied writes are the point; silence the SDK's warnings
+import { rulesEnv } from './testEnv';
+
 let env: RulesTestEnvironment;
 
 beforeAll(async () => {
-  env = await initializeTestEnvironment({
-    projectId: 'rentify-rules-test',
-    firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
-  });
+  env = await rulesEnv('portfolio');
 });
 afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());
@@ -114,11 +110,12 @@ describe('portfolio creation', () => {
 describe('rental collections (ticket 04)', () => {
   beforeEach(seed);
   const rental = ['properties/pr1', 'units/u9', 'tenants/t1', 'leases/l1'];
+  const rentalDoc = (path: string) => (path.startsWith('leases/') ? { tenantId: 't1', unitIds: ['u9'], startDate: '2026-01-01', rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false } : { x: 1 });
 
   it('a member creates and reads a rental across properties, units, tenants, and leases', async () => {
     const db = env.authenticatedContext('alice').firestore();
     for (const path of rental) {
-      await assertSucceeds(setDoc(doc(db, `portfolios/pA/${path}`), { x: 1 }));
+      await assertSucceeds(setDoc(doc(db, `portfolios/pA/${path}`), rentalDoc(path)));
       await assertSucceeds(getDoc(doc(db, `portfolios/pA/${path}`)));
     }
   });
@@ -126,7 +123,7 @@ describe('rental collections (ticket 04)', () => {
   it("a landlord cannot write or read another portfolio's rentals", async () => {
     const db = env.authenticatedContext('alice').firestore();
     for (const path of rental) {
-      await assertFails(setDoc(doc(db, `portfolios/pB/${path}`), { x: 1 }));
+      await assertFails(setDoc(doc(db, `portfolios/pB/${path}`), rentalDoc(path)));
     }
     await assertFails(getDocs(collection(db, 'portfolios/pB/leases')));
   });
@@ -322,7 +319,7 @@ describe('payments (ticket 06)', () => {
 describe('leases (ticket 14)', () => {
   beforeEach(seed);
   const path = 'portfolios/pA/leases/l1';
-  const lease = { rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false };
+  const lease = { tenantId: 't1', unitIds: ['u1'], startDate: '2026-01-01', rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false };
   const seedLease = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), lease));
 
   it('a member appends a rent period', async () => {
@@ -419,7 +416,7 @@ describe('activity (ticket 18)', () => {
       const db = ctx.firestore();
       await setDoc(doc(db, 'portfolios/pA/payments/pay1'), { leaseId: 'l1', target: 'advance', amount: 100, method: 'cash', dateReceived: '2026-01-05', note: '', recordedBy: 'alice', recordedAt: 1, deleted: true });
       await setDoc(doc(db, 'portfolios/pA/charges/l1_2026-01'), { leaseId: 'l1', month: '2026-01', kind: 'rent', proposedAmount: 100, deleted: true });
-      await setDoc(doc(db, 'portfolios/pA/leases/l1'), { rentPeriods: [{ effectiveFrom: '2026-01', amount: 100 }], deleted: true });
+      await setDoc(doc(db, 'portfolios/pA/leases/l1'), { tenantId: 't1', unitIds: ['u1'], startDate: '2026-01-01', rentPeriods: [{ effectiveFrom: '2026-01', amount: 100 }], deleted: true });
     });
     const db = env.authenticatedContext('carol').firestore();
     await assertSucceeds(updateDoc(doc(db, 'portfolios/pA/payments/pay1'), { deleted: false }));
@@ -432,7 +429,7 @@ describe('activity (ticket 18)', () => {
 describe('ending a lease (ticket 15)', () => {
   beforeEach(seed);
   const leasePath = 'portfolios/pA/leases/l1';
-  const lease = { rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false };
+  const lease = { tenantId: 't1', unitIds: ['u1'], startDate: '2026-01-01', rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false };
   const seedAll = () =>
     env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
@@ -478,7 +475,11 @@ describe('ending a lease (ticket 15)', () => {
 });
 
 describe('settlements (ticket 16)', () => {
-  beforeEach(seed);
+  beforeEach(async () => {
+    await seed();
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'portfolios/pA/leases/l1'), { tenantId: 't1', unitIds: ['u1'], startDate: '2026-01-01', rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: '2026-03-31', deleted: false }));
+  });
   const path = 'portfolios/pA/settlements/l1';
   const record = () => ({
     leaseId: 'l1', settledOn: '2026-04-10', settledBy: 'alice', settledAt: serverTimestamp(),

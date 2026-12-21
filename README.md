@@ -54,8 +54,9 @@ attached. No SHA fingerprints are needed until Google sign-in (out of scope).
 
 ## Scripts
 
-- `yarn test` jest (jest-expo + @testing-library/react-native)
-- `yarn test:rules` security-rules suite against the Firestore emulator
+- `yarn test` unit tests, then the rules suite (needs Java)
+- `yarn test:unit` jest only (jest-expo + @testing-library/react-native)
+- `yarn test:rules` security-rules suite against the Firestore emulator (port 8080; fails if busy, wait and retry). Suites run in band, each with its own emulator projectId via `rules/testEnv.ts`
 - `yarn typecheck` tsc
 - No EAS profiles yet (ticket 20).
 
@@ -65,6 +66,13 @@ attached. No SHA fingerprints are needed until Google sign-in (out of scope).
 (not done by this repo's tooling). Test suite: `yarn test:rules` (starts the Firestore emulator;
 needs Java 17+, the firebase-tools pin is `^14` because v15 wants JDK 21+; rules-unit-testing is
 `^5` and firebase `^11` because newer majors require Node 24).
+
+Rules cannot express, and so leave to commands (ticket 19 audit): a second active lease on a unit
+(needs queries and today's Karachi date); advance adjustments not exceeding the advance held (needs
+sums); hard-deleting a unit or property that has history (needs to find leases referencing it);
+whether a settled lease's end date has passed (needs today's date). Also unverifiable in rules:
+email ownership (`userEmails` trusts the sign-in email; no email verification flow in v1).
+The suite was only run against the local emulator, never a live project.
 
 The ticket-01 `_setup` rules are gone: remove any test-mode rules in the console and deploy
 `firestore.rules`.
