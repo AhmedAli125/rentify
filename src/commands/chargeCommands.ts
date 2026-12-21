@@ -3,13 +3,13 @@
 import { collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 
 import type { Money } from '../domain/money';
-import type { Portfolio } from '../domain/portfolio';
+import { MANUAL_CHARGE_KINDS, type ManualChargeKind, type Portfolio } from '../domain/portfolio';
 import { missingCharges } from '../domain/rentSchedule';
 import type { PakistanDate } from '../platform/clock';
 import type { CommandContext } from './rentalCommands';
 
 export class ChargeError extends Error {
-  constructor(readonly code: 'amount-invalid') {
+  constructor(readonly code: 'amount-invalid' | 'kind-invalid' | 'lease-not-found') {
     super(code);
   }
 }
@@ -43,5 +43,36 @@ export async function overwriteChargeAmount(ctx: CommandContext, chargeId: strin
   batch.set(doc(collection(getFirestore(), `portfolios/${ctx.portfolioId}/activity`)), {
     type: 'chargeAmountSet', by: ctx.uid, at: serverTimestamp(), chargeId, amount,
   });
+  await batch.commit();
+}
+
+export type ChargeInput = { leaseId: string; kind: ManualChargeKind; amount: Money; note: string };
+
+/**
+ * A charge entered by hand: repair, late fee or other. Rent is generated, never entered here. The id
+ * is `{leaseId}_{kind}-{random}`, so it can never collide with a rent charge's `{leaseId}_{YYYY-MM}`.
+ * Dated to the month it is added; the ledger then treats it exactly as it treats rent.
+ */
+export async function addCharge(ctx: CommandContext, portfolio: Portfolio, input: ChargeInput, today: PakistanDate): Promise<string> {
+  if (!MANUAL_CHARGE_KINDS.includes(input.kind)) throw new ChargeError('kind-invalid');
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ChargeError('amount-invalid');
+  const lease = portfolio.leases.find((l) => l.id === input.leaseId && !l.deleted);
+  if (!lease) throw new ChargeError('lease-not-found');
+
+  const id = `${lease.id}_${input.kind}-${doc(charges(ctx)).id}`;
+  const batch = writeBatch(getFirestore());
+  batch.set(doc(charges(ctx), id), { leaseId: lease.id, month: today.slice(0, 7), kind: input.kind, amount: input.amount, note: input.note.trim(), deleted: false });
+  batch.set(doc(collection(getFirestore(), `portfolios/${ctx.portfolioId}/activity`)), {
+    type: 'chargeAdded', by: ctx.uid, at: serverTimestamp(), chargeId: id, leaseId: lease.id, kind: input.kind, amount: input.amount,
+  });
+  await batch.commit();
+  return id;
+}
+
+/** Soft delete (nothing financial is hard-deleted): the charge stays on record, flagged. */
+export async function deleteCharge(ctx: CommandContext, chargeId: string): Promise<void> {
+  const batch = writeBatch(getFirestore());
+  batch.update(doc(charges(ctx), chargeId), { deleted: true });
+  batch.set(doc(collection(getFirestore(), `portfolios/${ctx.portfolioId}/activity`)), { type: 'chargeDeleted', by: ctx.uid, at: serverTimestamp(), chargeId });
   await batch.commit();
 }

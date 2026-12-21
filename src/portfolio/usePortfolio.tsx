@@ -19,12 +19,13 @@ const Context = createContext<PortfolioState>({ status: 'loading', portfolio: em
 
 // A stored charge is what the schedule proposed unless the landlord typed a figure over it.
 function toCharge(raw: Record<string, unknown>): Charge {
-  const proposedAmount = raw.proposedAmount as Charge['proposedAmount'];
+  // A manual charge (repair, late fee, other) stores only its typed `amount`; rent stores a proposal.
+  const proposedAmount = (raw.proposedAmount ?? raw.amount) as Charge['proposedAmount'];
   return {
     id: raw.id as string,
     leaseId: raw.leaseId as string,
     month: raw.month as string,
-    kind: 'rent',
+    kind: (raw.kind as Charge['kind'] | undefined) ?? 'rent',
     proposedAmount,
     amount: (raw.amountOverride as Charge['amount'] | undefined) ?? proposedAmount,
     deleted: raw.deleted === true,
