@@ -41,8 +41,8 @@ lives in `app.json`; the `google-services.json` and RNFB plugins are applied by 
 2. `yarn android` (runs `expo run:android`: prebuild, gradle build, install, launch). First
    build takes several minutes.
 3. Later runs: `yarn start` (Metro with dev client) and open the installed Rentify app.
-4. Tap **Check Firestore connection**. Expected: `Read back: <number>`. A document appears at
-   `_setup/connection-check` in the Firebase console.
+4. Register an account on the sign-in screen. Expected: the landing screen, and a document at
+   `portfolios/p_<uid>` in the Firebase console.
 
 Regenerate native code from scratch any time: `yarn prebuild --clean`.
 Build without a device: `cd android && ./gradlew :app:assembleDebug` (needs
@@ -55,13 +55,26 @@ attached. No SHA fingerprints are needed until Google sign-in (out of scope).
 ## Scripts
 
 - `yarn test` jest (jest-expo + @testing-library/react-native)
+- `yarn test:rules` security-rules suite against the Firestore emulator
 - `yarn typecheck` tsc
 - No EAS profiles yet (ticket 20).
 
+## Security rules
+
+`firestore.rules` is the enforcement layer. Publish with `firebase deploy --only firestore:rules`
+(not done by this repo's tooling). Test suite: `yarn test:rules` (starts the Firestore emulator;
+needs Java 17+, the firebase-tools pin is `^14` because v15 wants JDK 21+; rules-unit-testing is
+`^5` and firebase `^11` because newer majors require Node 24).
+
+The ticket-01 `_setup` rules are gone: remove any test-mode rules in the console and deploy
+`firestore.rules`.
+
 ## Notes
 
-- `src/placeholder/ConnectionCheckScreen.tsx` is throwaway and the **only** screen allowed to
-  call Firestore directly. Everything real goes through commands (ADR-0004).
+- Screens never call Firestore or auth directly: they use commands (`src/auth/authCommands.ts`)
+  and hooks (ADR-0004).
 - Adaptive icon layers in `assets/` were derived from `RentifyAppIcon.jpeg` (teal keyed out for
   the foreground, solid teal background, white-alpha monochrome). Replace with designer
   exports if available.
+- `src/test/fakeFirebase.ts` is an in-memory stand-in for the RN Firebase native modules, used
+  by jest tests. It is not a substitute for a device run.
