@@ -125,6 +125,12 @@ export const en = {
   'month.10': 'Oct',
   'month.11': 'Nov',
   'month.12': 'Dec',
+  'payDay.usually': 'Usually pays around the {day}',
+  'payDay.override': 'Expected on the {day} (set by you)',
+  'ordinal.one': '{n}st',
+  'ordinal.two': '{n}nd',
+  'ordinal.few': '{n}rd',
+  'ordinal.other': '{n}th',
 } as const;
 
 export type StringKey = keyof typeof en;

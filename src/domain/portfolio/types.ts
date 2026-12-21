@@ -27,6 +27,8 @@ export type Lease = {
   endDate: PakistanDate | null;
   rentPeriods: RentPeriod[];
   advanceAgreed: Money;
+  /** Day of the rent window (1 to 15) the landlord has set; wins over the learned Expected Pay Day. */
+  expectedPayDayOverride?: number | null;
   /** Changes no mechanics, only the settlement. Absent means refundable. */
   advanceNonRefundable?: boolean;
   deleted: boolean;

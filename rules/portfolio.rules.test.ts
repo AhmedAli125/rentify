@@ -267,6 +267,17 @@ describe('leases (ticket 14)', () => {
     await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
   });
 
+  it('a member sets, changes and clears the Expected Pay Day override, inside the rent window only', async () => {
+    await seedLease();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(updateDoc(doc(db, path), { expectedPayDayOverride: 10 }));
+    await assertSucceeds(updateDoc(doc(db, path), { expectedPayDayOverride: 15 }));
+    await assertSucceeds(updateDoc(doc(db, path), { expectedPayDayOverride: null }));
+    await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: 16 }));
+    await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: 0 }));
+    await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: '5' }));
+  });
+
   it('advance refundability (ticket 12): a boolean flag only, on create and update', async () => {
     const db = env.authenticatedContext('alice').firestore();
     await assertSucceeds(setDoc(doc(db, 'portfolios/pA/leases/l2'), { ...lease, advanceAgreed: 60000, advanceNonRefundable: true }));

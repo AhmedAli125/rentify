@@ -131,7 +131,11 @@ service cloud.firestore {
         allow create: if isMember(portfolioId) && validAdvanceFlag();
         allow update: if isMember(portfolioId) && validAdvanceFlag()
           && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
-          && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods;
+          && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods
+          // Expected Pay Day override (ticket 08): null, or a day of the rent window.
+          && (!('expectedPayDayOverride' in request.resource.data) || request.resource.data.expectedPayDayOverride == null
+            || (request.resource.data.expectedPayDayOverride is int
+              && request.resource.data.expectedPayDayOverride >= 1 && request.resource.data.expectedPayDayOverride <= 15));
         allow delete: if false;
       }
 
