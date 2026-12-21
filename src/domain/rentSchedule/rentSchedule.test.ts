@@ -52,6 +52,15 @@ describe('expectedCharges', () => {
     expect(expectedCharges(l, '2026-04').map((c) => c.proposedAmount)).toEqual([30000, 30000, 33000, 33000]);
   });
 
+  it('picks the latest effective month even when periods arrived out of order (offline devices)', () => {
+    const l = lease({ rentPeriods: [
+      { effectiveFrom: '2026-01', amount: money(30000) },
+      { effectiveFrom: '2026-06', amount: money(36000) },
+      { effectiveFrom: '2026-04', amount: money(33000) },
+    ] });
+    expect(expectedCharges(l, '2026-07').map((c) => c.proposedAmount)).toEqual([30000, 30000, 30000, 33000, 33000, 36000, 36000]);
+  });
+
   it('is empty before the lease starts', () => {
     expect(expectedCharges(lease({ startDate: pakistanDate('2026-05-01') }), '2026-04')).toEqual([]);
   });

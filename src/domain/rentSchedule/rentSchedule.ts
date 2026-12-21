@@ -20,10 +20,15 @@ function daysInMonth(month: Month): number {
   return new Date(Date.UTC(y, m, 0)).getUTCDate(); // day 0 of the next month; pure calendar arithmetic
 }
 
-// The rent period in effect for a month: the latest one whose month has begun.
+// The rent period in effect for a month: the one with the latest effective month that has begun.
+// Periods from two offline devices can arrive in any order, so order is not trusted; on a tie the
+// later-appended period wins, which every device agrees on.
 function rentFor(lease: Lease, month: Month): Money {
-  const started = lease.rentPeriods.filter((p) => p.effectiveFrom <= month);
-  return (started.length ? started[started.length - 1] : lease.rentPeriods[0]).amount;
+  let best = lease.rentPeriods[0];
+  for (const p of lease.rentPeriods) {
+    if (p.effectiveFrom <= month && (best.effectiveFrom > month || p.effectiveFrom >= best.effectiveFrom)) best = p;
+  }
+  return best.amount;
 }
 
 /** One charge per month from the lease's start month through `through` (or the month it ended). */
