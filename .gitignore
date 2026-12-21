@@ -18,3 +18,6 @@ web-build/
 # Generated native project (Continuous Native Generation): recreate with `yarn prebuild`
 /android/
 /ios/
+
+# Claude Code agent worktrees
+.claude/worktrees/
