@@ -5,7 +5,7 @@ const fake = __fake();
 jest.mock('@react-native-firebase/auth', () => require('../test/fakeFirebase').__fake().auth);
 jest.mock('@react-native-firebase/firestore', () => require('../test/fakeFirebase').__fake().firestore);
 
-import { ensurePortfolio, register, signIn, signOut } from './authCommands';
+import { AuthError, ensurePortfolio, register, signIn, signOut } from './authCommands';
 
 beforeEach(() => {
   fake.reset();
@@ -36,6 +36,32 @@ describe('ensurePortfolio', () => {
     expect(fake.docs.size).toBe(1);
   });
 
+  it('opens the shared portfolio an invited landlord accepted, not their own empty one, whatever the ids sort like', async () => {
+    const own = await ensurePortfolio('uid-1'); // auto-created p_uid-1 on first sign-in
+    fake.docs.set('portfolios/a-shared', { createdBy: 'uid-9', memberUids: ['uid-9', 'uid-1'], members: { 'uid-9': {}, 'uid-1': {} } });
+    fake.docs.set('portfolios/z-shared', { createdBy: 'uid-8', memberUids: ['uid-8', 'uid-1'], members: { 'uid-8': {}, 'uid-1': {} } });
+
+    // Two shared ones: the same one every time, never the empty own portfolio.
+    const first = await ensurePortfolio('uid-1');
+    expect(first).not.toBe(own);
+    expect(await ensurePortfolio('uid-1')).toBe(first);
+  });
+
+  it('goes back to their own portfolio once they have left the shared one', async () => {
+    const own = await ensurePortfolio('uid-1');
+    fake.docs.set('portfolios/shared', { createdBy: 'uid-9', memberUids: ['uid-9'], members: { 'uid-9': {} } });
+
+    expect(await ensurePortfolio('uid-1')).toBe(own);
+  });
+
+  it('when the landlord invited someone to their own portfolio, an invitation they accepted still wins', async () => {
+    const own = await ensurePortfolio('uid-1');
+    fake.docs.set(`portfolios/${own}`, { ...fake.docs.get(`portfolios/${own}`)!, memberUids: ['uid-1', 'uid-2'] });
+    fake.docs.set('portfolios/shared', { createdBy: 'uid-9', memberUids: ['uid-9', 'uid-1'], members: { 'uid-9': {}, 'uid-1': {} } });
+
+    expect(await ensurePortfolio('uid-1')).toBe('shared');
+  });
+
   it('gives a different landlord a separate portfolio', async () => {
     const a = await ensurePortfolio('uid-1');
     const b = await ensurePortfolio('uid-2');
@@ -63,6 +89,29 @@ describe('credentials', () => {
     await register('b@example.com', 'secret12');
 
     await expect(register('b@example.com', 'secret12')).rejects.toMatchObject({ code: 'email-in-use' });
+  });
+});
+
+describe('signOut with offline writes still waiting to sync', () => {
+  it('refuses, and keeps the cached data and the session, so nothing unsynced is lost', async () => {
+    await ensurePortfolio('uid-1');
+    fake.setPendingWrites(true);
+
+    await expect(signOut({ waitMs: 5 })).rejects.toMatchObject({ code: 'unsynced-writes' });
+
+    expect(fake.calls).toEqual([]);
+    expect(fake.docs.size).toBe(1);
+  });
+
+  it('goes through once the writes have synced', async () => {
+    await ensurePortfolio('uid-1');
+    fake.setPendingWrites(true);
+    await expect(signOut({ waitMs: 5 })).rejects.toBeInstanceOf(AuthError);
+    fake.setPendingWrites(false);
+
+    await signOut({ waitMs: 5 });
+
+    expect(fake.calls).toEqual(['terminate', 'clearPersistence', 'signOut']);
   });
 });
 

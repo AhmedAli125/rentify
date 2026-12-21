@@ -123,9 +123,20 @@ service cloud.firestore {
 
       // Activity (ticket 18): the accountability trail. Any member reads all of it; a record is only
       // ever appended, in the signer's own name and with the server's time, and never edited or removed.
+      //
+      // Sharing writes log themselves too, from people who are not members before the write: an
+      // invitee accepting (a member only after the batch, seen with getAfter) or declining (their
+      // pending invite is the proof, and only that one type is allowed).
       match /activity/{eventId} {
+        function joinsInThisBatch() {
+          return request.auth.uid in getAfter(/databases/$(database)/documents/portfolios/$(portfolioId)).data.memberUids;
+        }
+        function declinesOwnInvite() {
+          return request.resource.data.type == 'inviteDeclined'
+            && exists(/databases/$(database)/documents/portfolios/$(portfolioId)/invites/$(request.auth.uid));
+        }
         allow read: if isMember(portfolioId);
-        allow create: if isMember(portfolioId)
+        allow create: if signedIn() && (isMember(portfolioId) || joinsInThisBatch() || declinesOwnInvite())
           && request.resource.data.keys().hasAll(['type', 'by', 'at'])
           && request.resource.data.type is string
           && request.resource.data.by == request.auth.uid

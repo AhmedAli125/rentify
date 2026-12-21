@@ -6,6 +6,7 @@ import {
 import {
   arrayRemove,
   arrayUnion,
+  collection,
   collectionGroup,
   deleteDoc,
   deleteField,
@@ -13,6 +14,7 @@ import {
   getDoc,
   getDocs,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
@@ -177,6 +179,51 @@ describe('accepting', () => {
     await assertFails(
       updateDoc(doc(as('bob'), 'portfolios/pA'), { memberUids: arrayUnion('bob'), 'members.bob': { joinedAt: 2 } }),
     );
+  });
+});
+
+describe('activity written by the sharing commands', () => {
+  const event = (uid: string, type: string, extra: object = {}) => ({ type, by: uid, at: serverTimestamp(), ...extra });
+
+  beforeEach(async () => {
+    await seed(['carol']);
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'portfolios/pA/invites/bob'), pendingInvite('bob')));
+  });
+
+  it('the invitee may log their acceptance in the same batch that makes them a member', async () => {
+    const db = as('bob');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'portfolios/pA'), { memberUids: arrayUnion('bob'), 'members.bob': { joinedAt: 2 } });
+    batch.delete(doc(db, 'portfolios/pA/invites/bob'));
+    batch.set(doc(collection(db, 'portfolios/pA/activity')), event('bob', 'inviteAccepted'));
+    await assertSucceeds(batch.commit());
+  });
+
+  it('a non-member cannot write activity unless the same batch makes them a member', async () => {
+    await assertFails(setDoc(doc(as('bob'), 'portfolios/pA/activity/x'), event('bob', 'inviteAccepted')));
+    await assertFails(setDoc(doc(as('dave'), 'portfolios/pA/activity/x'), event('dave', 'inviteAccepted')));
+  });
+
+  it('an invitee may log declining, only while the invite exists, and only as a decline', async () => {
+    const db = as('bob');
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'portfolios/pA/invites/bob'));
+    batch.set(doc(collection(db, 'portfolios/pA/activity')), event('bob', 'inviteDeclined'));
+    await assertSucceeds(batch.commit());
+
+    await assertFails(setDoc(doc(as('bob'), 'portfolios/pA/activity/y'), event('bob', 'inviteDeclined'))); // invite is gone
+  });
+
+  it('an invitee cannot use their invite to write other kinds of activity', async () => {
+    await assertFails(setDoc(doc(as('bob'), 'portfolios/pA/activity/z'), event('bob', 'paymentRecorded')));
+  });
+
+  it('a member logs leaving in the batch that removes them', async () => {
+    const db = as('carol');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'portfolios/pA'), { memberUids: arrayRemove('carol'), 'members.carol': deleteField() });
+    batch.set(doc(collection(db, 'portfolios/pA/activity')), event('carol', 'landlordLeft', { targetUid: 'carol' }));
+    await assertSucceeds(batch.commit());
   });
 });
 
