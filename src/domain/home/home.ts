@@ -3,7 +3,7 @@
 import { expectedPayDay } from '../expectedPayDay';
 import { deriveLedger, type CollectionState } from '../ledger';
 import { add, money, type Money } from '../money';
-import { placeName, type Lease, type Portfolio } from '../portfolio';
+import { isRunning, placeName, type Portfolio } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 
 const EXPIRY_HORIZON_DAYS = 30;
@@ -20,6 +20,8 @@ export type LeaseCard = {
   arrears: Money;
   collection: CollectionState;
   urgency: Exclude<Urgency, 'vacant'>;
+  /** The lease has ended but still owes money: it stays on the board until what is owed is paid. */
+  ended: boolean;
   /** The lease's end date, when it falls within the horizon; otherwise null. */
   expiresOn: PakistanDate | null;
 };
@@ -31,26 +33,27 @@ export type HomeView = { collected: Money; expected: Money; cards: HomeCard[] };
 const dayNumber = (date: string): number => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
 const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from);
 
-// A lease is running until its end date has passed; an end date in the future is its term, not its end.
-const isRunning = (lease: Lease, today: PakistanDate): boolean => !lease.deleted && (lease.endDate === null || lease.endDate >= today);
-
 const RANK: Record<Urgency, number> = { overdue: 0, 'expected-today': 1, expiring: 2, vacant: 3, other: 4 };
 
 export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView {
   const month = today.slice(0, 7);
   const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
-  const running = portfolio.leases.filter((l) => isRunning(l, today));
+  // Ended leases keep contributing: a lease that ended this month still has this month's charge, and
+  // one that owes money stays visible (arrears never vanish because the tenant left).
+  const live = portfolio.leases.filter((l) => !l.deleted);
 
   const leaseCards: LeaseCard[] = [];
   const dues: Money[] = [];
   const received: Money[] = [];
-  for (const lease of running) {
+  for (const lease of live) {
     const ledger = deriveLedger(lease, portfolio.charges, portfolio.payments, today);
     for (const line of ledger.lines.filter((l) => l.month === month)) {
       dues.push(line.due);
       received.push(line.paid);
     }
-    const expiring = lease.endDate !== null && daysBetween(today, lease.endDate) <= EXPIRY_HORIZON_DAYS;
+    const ended = !isRunning(lease, today);
+    if (ended && ledger.remaining <= 0) continue;
+    const expiring = !ended && lease.endDate !== null && daysBetween(today, lease.endDate) <= EXPIRY_HORIZON_DAYS;
     const urgency: LeaseCard['urgency'] =
       ledger.collection === 'arrears' ? 'overdue'
       : ledger.remaining > 0 && Number(today.slice(8, 10)) === expectedPayDay(lease, portfolio.payments) ? 'expected-today'
@@ -65,13 +68,14 @@ export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView 
       arrears: ledger.arrears,
       collection: ledger.collection,
       urgency,
+      ended,
       expiresOn: expiring ? lease.endDate : null,
     });
   }
 
-  const occupied = new Set(running.flatMap((l) => l.unitIds));
+  const occupied = new Set(live.filter((l) => isRunning(l, today)).flatMap((l) => l.unitIds));
   const vacantCards: VacantCard[] = portfolio.units
-    .filter((u) => !occupied.has(u.id))
+    .filter((u) => !u.archived && !occupied.has(u.id))
     .map((u) => ({ kind: 'vacant', unitId: u.id, place: placeName(portfolio, u.id), urgency: 'vacant' }));
 
   const within = (a: HomeCard, b: HomeCard): number => {

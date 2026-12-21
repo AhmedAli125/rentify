@@ -5,7 +5,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 setLogLevel('error'); // denied writes are the point; silence the SDK's warnings
 let env: RulesTestEnvironment;
@@ -426,5 +426,53 @@ describe('activity (ticket 18)', () => {
     await assertSucceeds(updateDoc(doc(db, 'portfolios/pA/charges/l1_2026-01'), { deleted: false }));
     await assertSucceeds(updateDoc(doc(db, 'portfolios/pA/leases/l1'), { deleted: false }));
     await assertFails(deleteDoc(doc(db, 'portfolios/pA/payments/pay1')));
+  });
+});
+
+describe('ending a lease (ticket 15)', () => {
+  beforeEach(seed);
+  const leasePath = 'portfolios/pA/leases/l1';
+  const lease = { rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false };
+  const seedAll = () =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, leasePath), lease);
+      await setDoc(doc(db, 'portfolios/pA/charges/l1_2026-01'), { leaseId: 'l1', month: '2026-01', kind: 'rent', proposedAmount: 30000, deleted: false });
+      await setDoc(doc(db, 'portfolios/pA/charges/l1_2026-02'), { leaseId: 'l1', month: '2026-02', kind: 'rent', proposedAmount: 30000, amountOverride: 28000, deleted: false });
+    });
+
+  it('a member ends a lease with a calendar date, as one batch with the final-month proposal and a withdrawn charge', async () => {
+    await seedAll();
+    const db = env.authenticatedContext('alice').firestore();
+    const batch = writeBatch(db);
+    batch.update(doc(db, leasePath), { endDate: '2026-01-14' });
+    batch.update(doc(db, 'portfolios/pA/charges/l1_2026-01'), { proposedAmount: 14516 });
+    batch.update(doc(db, 'portfolios/pA/charges/l1_2026-02'), { deleted: true });
+    batch.set(doc(collection(db, 'portfolios/pA/activity')), { type: 'leaseEnded', by: 'alice', at: serverTimestamp(), leaseId: 'l1', endDate: '2026-01-14' });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('refuses an end date that is not a calendar date', async () => {
+    await seedAll();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(updateDoc(doc(db, leasePath), { endDate: 'tomorrow' }));
+    await assertFails(updateDoc(doc(db, leasePath), { endDate: 20260114 }));
+    await assertSucceeds(updateDoc(doc(db, leasePath), { endDate: null }));
+  });
+
+  it('an ended lease still accepts payments, so arrears paid later are captured', async () => {
+    await seedAll();
+    const db = env.authenticatedContext('alice').firestore();
+    await updateDoc(doc(db, leasePath), { endDate: '2026-01-31' });
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/payments/late1'), {
+      leaseId: 'l1', target: 'charge', chargeId: 'l1_2026-01', amount: 10000, method: 'cash', dateReceived: '2026-04-02', note: '', recordedBy: 'alice', recordedAt: serverTimestamp(), deleted: false,
+    }));
+  });
+
+  it('the ended lease and its tenancy are still never hard-deleted', async () => {
+    await seedAll();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(deleteDoc(doc(db, leasePath)));
+    await assertFails(deleteDoc(doc(db, 'portfolios/pA/charges/l1_2026-01')));
   });
 });

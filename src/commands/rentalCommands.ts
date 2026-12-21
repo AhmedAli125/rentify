@@ -6,7 +6,7 @@ import type { Money } from '../domain/money';
 import { activeLeaseOnUnit, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
 
-export type RentalErrorCode = 'address-required' | 'tenant-name-required' | 'rent-required' | 'no-units' | 'name-required' | 'unit-occupied';
+export type RentalErrorCode = 'address-required' | 'tenant-name-required' | 'rent-required' | 'no-units' | 'name-required' | 'unit-occupied' | 'tenant-not-found';
 
 export class RentalError extends Error {
   constructor(readonly code: RentalErrorCode) {
@@ -19,7 +19,8 @@ export type CommandContext = { portfolioId: string; uid: string };
 export type AddRentalInput = {
   // A new property gets exactly one silent unit; an existing one is rented by picking its units.
   place: { kind: 'new'; address: string } | { kind: 'existing'; unitIds: string[] };
-  tenant: { name: string; phone: string; cnic?: string; alternateContact?: string; notes?: string };
+  // A returning tenant is picked, not retyped: the same record serves every lease they ever take.
+  tenant: { name: string; phone: string; cnic?: string; alternateContact?: string; notes?: string } | { existingId: string };
   rent: Money;
   advanceAgreed: Money;
   advanceNonRefundable?: boolean;
@@ -33,9 +34,12 @@ export async function addRental(ctx: CommandContext, portfolio: Portfolio, input
   const { place, tenant } = input;
   if (place.kind === 'new' && !place.address.trim()) throw new RentalError('address-required');
   if (place.kind === 'existing' && place.unitIds.length === 0) throw new RentalError('no-units');
-  if (!tenant.name.trim()) throw new RentalError('tenant-name-required');
+  if ('existingId' in tenant) {
+    if (!portfolio.tenants.some((t) => t.id === tenant.existingId)) throw new RentalError('tenant-not-found');
+  } else if (!tenant.name.trim()) throw new RentalError('tenant-name-required');
   if (input.rent <= 0) throw new RentalError('rent-required');
-  if (place.kind === 'existing' && place.unitIds.some((id) => activeLeaseOnUnit(portfolio, id))) {
+  // Occupancy is judged on the day the new lease starts: a lease that has ended before then does not block it.
+  if (place.kind === 'existing' && place.unitIds.some((id) => activeLeaseOnUnit(portfolio, id, input.startDate))) {
     throw new RentalError('unit-occupied');
   }
 
@@ -50,15 +54,17 @@ export async function addRental(ctx: CommandContext, portfolio: Portfolio, input
   } else {
     unitIds = place.unitIds;
   }
-  const tenantRef = doc(col(ctx, 'tenants'));
+  const tenantRef = 'existingId' in tenant ? doc(col(ctx, 'tenants'), tenant.existingId) : doc(col(ctx, 'tenants'));
   const leaseRef = doc(col(ctx, 'leases'));
-  batch.set(tenantRef, {
-    name: tenant.name.trim(),
-    phone: tenant.phone.trim(),
-    cnic: tenant.cnic?.trim() ?? '',
-    alternateContact: tenant.alternateContact?.trim() ?? '',
-    notes: tenant.notes?.trim() ?? '',
-  });
+  if (!('existingId' in tenant)) {
+    batch.set(tenantRef, {
+      name: tenant.name.trim(),
+      phone: tenant.phone.trim(),
+      cnic: tenant.cnic?.trim() ?? '',
+      alternateContact: tenant.alternateContact?.trim() ?? '',
+      notes: tenant.notes?.trim() ?? '',
+    });
+  }
   batch.set(leaseRef, {
     tenantId: tenantRef.id,
     unitIds,

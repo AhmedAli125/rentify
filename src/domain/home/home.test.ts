@@ -111,3 +111,43 @@ describe('deriveHome month totals', () => {
     expect(deriveHome(p, d('2026-02-10'))).toMatchObject({ expected: 30000, collected: 0 });
   });
 });
+
+// Ticket 15: `endDate` is the last day a lease runs (see `isRunning`). An ended lease leaves the board
+// and its unit is vacant, unless it still owes money: arrears never disappear because a tenant left.
+describe('deriveHome ended leases', () => {
+  const ended = (id: string, unit: string) => lease(id, unit, { endDate: d('2026-01-31') });
+
+  it('shows a unit vacant once its lease has ended, and drops a fully paid ended lease', () => {
+    const p = world([ended('gone', 'u1')], [charge('gone', '2026-01')], [pay('gone', '2026-01', 30000, '2026-01-03')]);
+    expect(order(p, '2026-03-10')).toEqual(['u1:vacant']);
+  });
+
+  it('keeps an ended lease that still owes money as an overdue card marked ended, alongside its vacant unit', () => {
+    const p = world([ended('gone', 'u1')], [charge('gone', '2026-01')], []);
+    const home = deriveHome(p, d('2026-03-10'));
+    expect(home.cards.map((c) => `${c.kind === 'lease' ? c.leaseId : c.unitId}:${c.urgency}`)).toEqual(['gone:overdue', 'u1:vacant']);
+    expect(home.cards[0]).toMatchObject({ kind: 'lease', ended: true, outstanding: 30000, arrears: 30000 });
+  });
+
+  it('stops showing the card once the arrears are paid, even years later', () => {
+    const p = world([ended('gone', 'u1')], [charge('gone', '2026-01')], [pay('gone', '2026-01', 30000, '2026-03-08')]);
+    expect(order(p, '2026-03-10')).toEqual(['u1:vacant']);
+  });
+
+  it('counts a lease that ended this month in the month totals', () => {
+    const p = world([lease('l', 'u1', { endDate: d('2026-02-10') })], [charge('l', '2026-02', 10000)], [pay('l', '2026-02', 4000, '2026-02-03')]);
+    const home = deriveHome(p, d('2026-02-12'));
+    expect([home.collected, home.expected]).toEqual([4000, 10000]);
+  });
+
+  it('does not list an archived unit as vacant', () => {
+    const p = world([], [], [], ['u9']);
+    p.units = p.units.map((u) => ({ ...u, archived: true }));
+    expect(order(p, '2026-03-10')).toEqual([]);
+  });
+
+  it('marks a running lease as not ended', () => {
+    const p = world([lease('l', 'u1')], [charge('l', '2026-03')], []);
+    expect(deriveHome(p, d('2026-03-10')).cards[0]).toMatchObject({ ended: false });
+  });
+});

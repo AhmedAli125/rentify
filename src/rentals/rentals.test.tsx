@@ -93,3 +93,36 @@ describe('adding a rental', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '12 Garden Road - Upper' })).toBeTruthy());
   });
 });
+
+describe('a returning tenant (ticket 15)', () => {
+  const base = 'portfolios/p_uid-1';
+  beforeEach(() => {
+    fake.docs.set(`${base}/properties/pr1`, { address: '12 Garden Road' });
+    fake.docs.set(`${base}/units/u1`, { propertyId: 'pr1', name: '', implicit: true });
+    fake.docs.set(`${base}/tenants/t1`, { name: 'Bilal', phone: '1', cnic: '', alternateContact: '', notes: '' });
+    fake.docs.set(`${base}/leases/l1`, {
+      tenantId: 't1', unitIds: ['u1'], startDate: '2024-01-01', endDate: '2024-12-31', advanceAgreed: 0, deleted: false,
+      rentPeriods: [{ effectiveFrom: '2024-01', amount: 20000 }],
+    });
+  });
+
+  it('reuses the same tenant record and shows their earlier leases', async () => {
+    await openForm();
+    await fireEvent.press(screen.getByRole('button', { name: s.useExistingProperty }));
+    await fireEvent.press(screen.getByRole('button', { name: '12 Garden Road' }));
+    await fireEvent.press(screen.getByRole('button', { name: s.returningTenant }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Bilal' }));
+
+    expect(screen.getByText(s.pastLeases)).toBeTruthy();
+    expect(screen.getByText(s.pastLease('12 Garden Road', '2024-01-01', '2024-12-31'))).toBeTruthy();
+
+    await type(s.rent, '35000');
+    await type(s.startDate, '2026-03-01');
+    await fireEvent.press(screen.getByRole('button', { name: s.save }));
+
+    await waitFor(() => expect([...fake.docs.keys()].filter((k) => k.includes('/leases/'))).toHaveLength(2));
+    expect([...fake.docs.keys()].filter((k) => k.includes('/tenants/'))).toHaveLength(1);
+    const second = [...fake.docs.entries()].find(([k, v]) => k.includes('/leases/') && v.startDate === '2026-03-01')![1];
+    expect(second.tenantId).toBe('t1');
+  });
+});

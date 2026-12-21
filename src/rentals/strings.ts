@@ -23,6 +23,13 @@ export const rentalStrings = {
   get rent() { return t('rentals.form.rent'); },
   get advance() { return t('rentals.form.advance'); },
   get startDate() { return t('rentals.form.startDate'); },
+  get returningTenant() { return t('rentals.form.returningTenant'); },
+  get newTenant() { return t('rentals.form.newTenant'); },
+  get pastLeases() { return t('rentals.form.pastLeases'); },
+  endsOn: (date: string) => t('rentals.endsOn', { date }),
+  endedOn: (date: string) => t('rentals.endedOn', { date }),
+  pastLease: (places: string, start: string, end: string | null) =>
+    end ? t('rentals.form.pastLease', { places, start, end }) : t('rentals.form.pastLeaseOpen', { places, start }),
   get save() { return t('rentals.form.save'); },
   get cancel() { return t('rentals.form.cancel'); },
   error: (code: RentalFormError) => t(`rentals.error.${code}`),

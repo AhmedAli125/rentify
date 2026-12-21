@@ -127,9 +127,14 @@ service cloud.firestore {
         function validAdvanceFlag() {
           return !('advanceNonRefundable' in request.resource.data) || request.resource.data.advanceNonRefundable is bool;
         }
+        // Ticket 15: `endDate` is the last day the lease runs, a calendar date or null (open-ended).
+        function validEndDate() {
+          return !('endDate' in request.resource.data) || request.resource.data.endDate == null
+            || (request.resource.data.endDate is string && request.resource.data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+        }
         allow read: if isMember(portfolioId);
         allow create: if isMember(portfolioId) && validAdvanceFlag();
-        allow update: if isMember(portfolioId) && validAdvanceFlag()
+        allow update: if isMember(portfolioId) && validAdvanceFlag() && validEndDate()
           && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
           && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods
           // Expected Pay Day override (ticket 08): null, or a day of the rent window.

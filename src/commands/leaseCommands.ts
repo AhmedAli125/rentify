@@ -3,12 +3,14 @@
 // lease so the ledger stays continuous.
 import { arrayUnion, collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 
+import { planEnd } from '../domain/leaseEnd';
 import type { Money } from '../domain/money';
-import type { Lease, Month } from '../domain/portfolio';
+import { isRunning, type Lease, type Month, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
 import type { CommandContext } from './rentalCommands';
 
-export type LeaseErrorCode = 'rent-required' | 'before-lease-start' | 'not-after-latest-period' | 'no-end-date' | 'end-not-later' | 'day-outside-window';
+export type LeaseErrorCode = 'rent-required' | 'before-lease-start' | 'not-after-latest-period' | 'no-end-date' | 'end-not-later' | 'day-outside-window'
+  | 'lease-not-found' | 'end-before-start' | 'end-not-earlier' | 'already-ended';
 
 export class LeaseError extends Error {
   constructor(readonly code: LeaseErrorCode) {
@@ -59,4 +61,28 @@ export async function setExpectedPayDayOverride(ctx: CommandContext, lease: Leas
   batch.update(doc(col(ctx, 'leases'), lease.id), { expectedPayDayOverride: day });
   batch.set(doc(col(ctx, 'activity')), { type: 'expectedPayDaySet', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, day });
   await batch.commit();
+}
+
+/**
+ * Ends a lease: `endDate` becomes the last day it runs (the move-out day). Deletes nothing: the lease,
+ * its charges, payments and tenant all stay, and payments keep being accepted. The final month's rent is
+ * re-proposed prorated by days (a typed amount still wins), and rent charges generated for later months
+ * are soft-deleted. Owing money is a warning, not a refusal: the returned `arrears` is what is still
+ * unpaid, which settlement (a separate, deliberate step) picks up. Refuses only impossible states.
+ */
+export async function endLease(ctx: CommandContext, portfolio: Portfolio, leaseId: string, endDate: PakistanDate, today: PakistanDate): Promise<{ arrears: Money }> {
+  const lease = portfolio.leases.find((l) => l.id === leaseId && !l.deleted);
+  if (!lease) throw new LeaseError('lease-not-found');
+  if (!isRunning(lease, today)) throw new LeaseError('already-ended');
+  if (endDate < lease.startDate) throw new LeaseError('end-before-start');
+  if (lease.endDate !== null && endDate > lease.endDate) throw new LeaseError('end-not-earlier');
+
+  const plan = planEnd(portfolio, lease, endDate, today);
+  const batch = writeBatch(getFirestore());
+  batch.update(doc(col(ctx, 'leases'), leaseId), { endDate });
+  if (plan.finalCharge) batch.update(doc(col(ctx, 'charges'), plan.finalCharge.id), { proposedAmount: plan.finalCharge.proposedAmount });
+  for (const id of plan.withdrawn) batch.update(doc(col(ctx, 'charges'), id), { deleted: true });
+  batch.set(doc(col(ctx, 'activity')), { type: 'leaseEnded', by: ctx.uid, at: serverTimestamp(), leaseId, endDate });
+  await batch.commit();
+  return { arrears: plan.arrears };
 }
