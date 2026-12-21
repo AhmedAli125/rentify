@@ -236,6 +236,9 @@ describe('payments (ticket 06)', () => {
     await assertFails(setDoc(doc(db, 'portfolios/pB/payments/pay1'), payment));
     await assertFails(getDocs(collection(db, 'portfolios/pB/payments')));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+  });
+});
+
 
 describe('leases (ticket 14)', () => {
   beforeEach(seed);
