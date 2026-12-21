@@ -53,6 +53,26 @@ export async function inviteLandlord(ctx: CommandContext, email: string): Promis
   await batch.commit();
 }
 
+export type Membership = {
+  createdBy: string;
+  memberUids: string[];
+  /** Invites sent from this portfolio and not yet answered. */
+  invites: Array<{ inviteeUid: string; email: string }>;
+};
+
+/** Who is in the portfolio and who has been invited: what the Landlords screen shows. */
+export async function loadMembership(ctx: CommandContext): Promise<Membership> {
+  const db = getFirestore();
+  const snap = await getDoc(doc(collection(db, 'portfolios'), ctx.portfolioId));
+  if (!snap.exists()) throw new SharingError('portfolio-not-found');
+  const invites = await getDocs(col(ctx, 'invites'));
+  return {
+    createdBy: snap.data()!.createdBy,
+    memberUids: snap.data()!.memberUids,
+    invites: invites.docs.map((d) => ({ inviteeUid: d.data().inviteeUid, email: d.data().email })),
+  };
+}
+
 export type PendingInvite = { portfolioId: string; invitedBy: string; email: string };
 
 export async function listMyInvites(uid: string): Promise<PendingInvite[]> {

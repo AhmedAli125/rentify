@@ -92,7 +92,7 @@ describe('deriveHome cards', () => {
 
   it('a vacant unit card names its place', () => {
     const [card] = deriveHome(world([], [], [], ['u9']), d('2026-02-10')).cards;
-    expect(card).toEqual({ kind: 'vacant', unitId: 'u9', place: 'House u9', urgency: 'vacant' });
+    expect(card).toEqual({ kind: 'vacant', unitId: 'u9', propertyId: 'pr-u9', implicit: true, place: 'House u9', urgency: 'vacant' });
   });
 });
 

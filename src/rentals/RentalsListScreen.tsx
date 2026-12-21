@@ -14,7 +14,19 @@ import { settlementStrings as se } from '../settlement/strings';
 import { statementStrings as st } from '../statement/strings';
 import { rentalStrings as s } from './strings';
 
-export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance, onEndLease, onOpenStatement, onSettle }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void; onAdjustFromAdvance: (leaseId: string) => void; onEndLease: (leaseId: string) => void; onOpenStatement?: (leaseId: string) => void; onSettle?: (leaseId: string) => void }) {
+export type RentalActions = {
+  onAdd: () => void;
+  onSignOut: () => void;
+  onRecordPayment: (leaseId: string) => void;
+  onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void;
+  onAdjustFromAdvance: (leaseId: string) => void;
+  onEndLease: (leaseId: string) => void;
+  onOpenStatement: (leaseId: string) => void;
+  onSettle: (leaseId: string) => void;
+};
+
+export function RentalsListScreen({ today, actions }: { today: PakistanDate; actions: RentalActions }) {
+  const { onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance, onEndLease, onOpenStatement, onSettle } = actions;
   const { status, portfolio } = usePortfolio();
   const rows = listRentals(portfolio, today);
   return (
@@ -47,16 +59,14 @@ export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, on
                 <Text style={styles.link}>{l.open}</Text>
               </Pressable>
             )}
-            {row.endedOn && onSettle && (
+            {row.endedOn && (
               <Pressable accessibilityRole="button" accessibilityLabel={portfolio.settlements.some((x) => x.leaseId === row.leaseId) ? se.view : se.open} onPress={() => onSettle(row.leaseId)}>
                 <Text style={styles.link}>{portfolio.settlements.some((x) => x.leaseId === row.leaseId) ? se.view : se.open}</Text>
               </Pressable>
             )}
-            {onOpenStatement && (
-              <Pressable accessibilityRole="button" accessibilityLabel={st.open} onPress={() => onOpenStatement(row.leaseId)}>
-                <Text style={styles.link}>{st.open}</Text>
-              </Pressable>
-            )}
+            <Pressable accessibilityRole="button" accessibilityLabel={st.open} onPress={() => onOpenStatement(row.leaseId)}>
+              <Text style={styles.link}>{st.open}</Text>
+            </Pressable>
             <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={onSetNonRefundable} onAdjust={onAdjustFromAdvance} />
           </View>
           );

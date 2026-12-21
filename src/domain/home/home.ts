@@ -25,7 +25,7 @@ export type LeaseCard = {
   /** The lease's end date, when it falls within the horizon; otherwise null. */
   expiresOn: PakistanDate | null;
 };
-export type VacantCard = { kind: 'vacant'; unitId: string; place: string; urgency: 'vacant' };
+export type VacantCard = { kind: 'vacant'; unitId: string; propertyId: string; /** The property's one silent unit: removing the place means removing the property. */ implicit: boolean; place: string; urgency: 'vacant' };
 export type HomeCard = LeaseCard | VacantCard;
 
 export type HomeView = { collected: Money; expected: Money; cards: HomeCard[] };
@@ -82,7 +82,7 @@ export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView 
   const occupied = new Set(live.filter((l) => isRunning(l, today)).flatMap((l) => l.unitIds));
   const vacantCards: VacantCard[] = portfolio.units
     .filter((u) => !u.archived && !occupied.has(u.id))
-    .map((u) => ({ kind: 'vacant', unitId: u.id, place: placeName(portfolio, u.id), urgency: 'vacant' }));
+    .map((u) => ({ kind: 'vacant', unitId: u.id, propertyId: u.propertyId, implicit: u.implicit, place: placeName(portfolio, u.id), urgency: 'vacant' }));
 
   const within = (a: HomeCard, b: HomeCard): number => {
     if (a.kind !== 'lease' || b.kind !== 'lease') return 0;

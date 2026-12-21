@@ -18,3 +18,4 @@ There is one role. The single exception is the creator, who cannot be removed by
 - [x] A pending invite can be revoked
 - [x] Security rules enforce all of the above; an emulator test proves a removed landlord loses access
 - [x] No portfolio switcher is built, though membership remains many-to-many in the model
+- [x] A Landlords screen reaches invite, accept, decline, withdraw, remove, leave and transfer, each through a command that logs activity

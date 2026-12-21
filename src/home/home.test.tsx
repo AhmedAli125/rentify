@@ -84,6 +84,24 @@ describe('the home screen', () => {
     expect(screen.queryByRole('button', { name: p.record })).toBeNull();
   });
 
+  it('a vacant place can be removed: deleted outright when it never had a lease, archived when it did', async () => {
+    house(1, null);
+    house(2, 'Bilal', { endDate: '2026-01-31' }); // ended: vacant now, but it has history
+    await render(<AppRoot clock={clock} />);
+    await waitFor(() => screen.getAllByText(s.vacant));
+
+    const remove = screen.getAllByRole('button', { name: s.removePlace });
+    expect(remove).toHaveLength(2);
+    await fireEvent.press(remove[0]);
+
+    await waitFor(() => expect(fake.docs.has(`${base}/properties/pr1`)).toBe(false));
+    expect(fake.docs.has(`${base}/units/u1`)).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: s.removePlace }));
+    await waitFor(() => expect(fake.docs.get(`${base}/properties/pr2`)).toMatchObject({ archived: true }));
+    expect([...fake.docs.values()].filter((d) => d.type === 'propertyRemoved')).toHaveLength(2);
+    await waitFor(() => expect(screen.queryAllByText(s.vacant)).toHaveLength(0));
+  });
+
   it('renders an empty portfolio, and shows the offline note while the data is from the cache', async () => {
     await render(<AppRoot clock={clock} />);
     await waitFor(() => screen.getByText(s.empty));

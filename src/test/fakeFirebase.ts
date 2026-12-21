@@ -82,18 +82,18 @@ export function createFakeFirebase() {
     },
     where: (field: string, op: string, value: unknown) => ({ field, op, value }),
     query: (col: { path?: string; group?: string }, ...wheres: any[]) => ({ ...col, wheres }),
-    getDocs: async (q: { path?: string; group?: string; wheres: any[] }) => {
+    getDocs: async (q: { path?: string; group?: string; wheres?: any[] }) => {
       if (q.group) {
         const hits = [...docs.entries()]
           .filter(([p]) => p.split('/').slice(-2)[0] === q.group)
-          .filter(([, d]) => q.wheres.every((w) => w.op === '==' ? d[w.field] === w.value : matchesWhere(d, w)))
+          .filter(([, d]) => (q.wheres ?? []).every((w) => w.op === '==' ? d[w.field] === w.value : matchesWhere(d, w)))
           .map(([p, d]) => ({ id: p.split('/').pop()!, ref: { path: p, parent: { parent: { id: p.split('/')[1] } } }, data: () => d }));
         return { empty: hits.length === 0, docs: hits };
       }
       const base = q.path ?? '';
       const docsOut = [...docs.entries()]
         .filter(([p]) => p.startsWith(`${base}/`) && !p.slice(base.length + 1).includes('/'))
-        .filter(([, d]) => q.wheres.every((w) => matchesWhere(d, w)))
+        .filter(([, d]) => (q.wheres ?? []).every((w) => matchesWhere(d, w)))
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },

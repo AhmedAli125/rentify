@@ -5,7 +5,11 @@ import { AdvancePanel } from '../advance/AdvancePanel';
 import { AddChargeScreen } from '../charges/AddChargeScreen';
 import { LateFeeOffer } from '../charges/LateFeeOffer';
 import { setAdvanceNonRefundable } from '../commands/advanceCommands';
-import type { CommandContext } from '../commands/rentalCommands';
+import { deleteCharge } from '../commands/chargeCommands';
+import { deleteLease } from '../commands/restoreCommands';
+import { deletePayment } from '../commands/paymentCommands';
+import type { CommandContext } from '../commands/shared';
+import { LeaseTermsScreen, type TermsMode } from '../lease/LeaseTermsScreen';
 import { expectedPayDay } from '../domain/expectedPayDay';
 import { deriveStatement } from '../domain/ledger';
 import { format } from '../domain/money';
@@ -25,8 +29,10 @@ const dateText = (d: string) => formatDate(d as PakistanDate, getLocale());
 export function LeaseStatementScreen({ ctx, leaseId, today, onAdjustFromAdvance, onBack }: { ctx: CommandContext; leaseId: string; today: PakistanDate; onAdjustFromAdvance: (leaseId: string) => void; onBack: () => void }) {
   const { portfolio } = usePortfolio();
   const [adding, setAdding] = useState<'repair' | 'late-fee' | null>(null);
+  const [terms, setTerms] = useState<TermsMode | null>(null);
   const lease = portfolio.leases.find((l) => l.id === leaseId);
   if (!lease) return null;
+  if (terms) return <LeaseTermsScreen ctx={ctx} leaseId={leaseId} mode={terms} onDone={() => setTerms(null)} />;
   if (adding) return <AddChargeScreen ctx={ctx} leaseId={leaseId} today={today} initialKind={adding} onDone={() => setAdding(null)} />;
 
   const tenant = portfolio.tenants.find((t) => t.id === lease.tenantId)?.name ?? '';
@@ -48,9 +54,26 @@ export function LeaseStatementScreen({ ctx, leaseId, today, onAdjustFromAdvance,
             {e.kind === 'payment' && <Text style={styles.note}>{s.recordedBy(e.recordedBy === ctx.uid)}</Text>}
             {e.kind === 'payment' && e.note !== '' && <Text style={styles.note}>{e.note}</Text>}
             <Text style={styles.note}>{s.balance(rupees(e.balance))}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={s.deleteEntry} onPress={() => void (e.kind === 'payment' ? deletePayment(ctx, e.id) : deleteCharge(ctx, e.id))}>
+              <Text style={styles.link}>{s.deleteEntry}</Text>
+            </Pressable>
           </View>
         ))}
         <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={(id, flag) => void setAdvanceNonRefundable(ctx, id, flag)} onAdjust={onAdjustFromAdvance} />
+      <Pressable accessibilityRole="button" accessibilityLabel={s.raiseRent} onPress={() => setTerms('raise')}>
+        <Text style={styles.link}>{s.raiseRent}</Text>
+      </Pressable>
+      {lease.endDate !== null && (
+        <Pressable accessibilityRole="button" accessibilityLabel={s.extendLease} onPress={() => setTerms('extend')}>
+          <Text style={styles.link}>{s.extendLease}</Text>
+        </Pressable>
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel={s.payDay} onPress={() => setTerms('payDay')}>
+        <Text style={styles.link}>{s.payDay}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={s.deleteLease} onPress={() => void deleteLease(ctx, leaseId).then(onBack)}>
+        <Text style={styles.link}>{s.deleteLease}</Text>
+      </Pressable>
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel={s.addCharge} onPress={() => setAdding('repair')}>
         <Text style={styles.link}>{s.addCharge}</Text>

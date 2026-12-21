@@ -12,5 +12,5 @@
 - [x] Recomputed after each payment (pure function of the payment list; the screen must call it on live data)
 - [x] A landlord override always wins and persists
 - [x] Clamping applies at both ends: a tenant who habitually pays past the window surfaces as overdue rather than as expected today
-- [ ] The value is shown in words on the lease screen, so the landlord can judge whether it is right (words + `setExpectedPayDayOverride` built; no lease screen exists yet to host them)
+- [x] The value is shown in words on the lease screen, so the landlord can judge whether it is right (the lease statement screen shows it and hosts the override)
 - [x] Tests as tables of payment histories: below the threshold, at it, with an outlier month, with an override present, with a habitual day outside the window
