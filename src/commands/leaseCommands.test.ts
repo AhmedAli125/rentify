@@ -7,7 +7,7 @@ import { money } from '../domain/money';
 import { emptyPortfolio, type Lease, type Portfolio } from '../domain/portfolio';
 import { pakistanDate } from '../platform/clock';
 import { generateRentCharges } from './chargeCommands';
-import { extendLease, LeaseError, raiseRent } from './leaseCommands';
+import { extendLease, LeaseError, raiseRent, setExpectedPayDayOverride } from './leaseCommands';
 
 const ctx = { portfolioId: 'p1', uid: 'uid-1' };
 const base = 'portfolios/p1';
@@ -107,5 +107,28 @@ describe('extendLease (renewal)', () => {
     seed(lease({ endDate: pakistanDate('2026-03-31') }));
     await expect(extendLease(ctx, lease({ endDate: pakistanDate('2026-03-31') }), pakistanDate('2026-03-31'))).rejects.toMatchObject({ code: 'end-not-later' });
     await expect(extendLease(ctx, lease(), pakistanDate('2026-12-31'))).rejects.toMatchObject({ code: 'no-end-date' });
+  });
+});
+
+describe('setExpectedPayDayOverride', () => {
+  const acts = () => [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/activity/`)).map(([, d]) => d);
+
+  it('persists the landlord override and records one activity entry', async () => {
+    seed(lease());
+    await setExpectedPayDayOverride(ctx, lease(), 10);
+    expect(fake.docs.get(`${base}/leases/l1`)!.expectedPayDayOverride).toBe(10);
+    expect(acts()).toEqual([expect.objectContaining({ type: 'expectedPayDaySet', by: 'uid-1', leaseId: 'l1', day: 10 })]);
+  });
+
+  it('null clears the override', async () => {
+    seed(lease({ expectedPayDayOverride: 10 }));
+    await setExpectedPayDayOverride(ctx, lease({ expectedPayDayOverride: 10 }), null);
+    expect(fake.docs.get(`${base}/leases/l1`)!.expectedPayDayOverride).toBeNull();
+  });
+
+  it.each([0, 16, 5.5, -1])('refuses %s: not a day of the rent window', async (day) => {
+    seed(lease());
+    await expect(setExpectedPayDayOverride(ctx, lease(), day)).rejects.toMatchObject({ code: 'day-outside-window' });
+    expect(acts()).toEqual([]);
   });
 });

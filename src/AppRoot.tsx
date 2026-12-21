@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ActivityScreen } from './activity/ActivityScreen';
+import { activityStrings } from './activity/strings';
 import { setAdvanceNonRefundable } from './commands/advanceCommands';
 import { SignInScreen } from './auth/SignInScreen';
 import { signOut } from './auth/authCommands';
@@ -19,17 +21,25 @@ function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string
   const [adding, setAdding] = useState(false);
   const [payingLease, setPayingLease] = useState<string | null>(null);
   const [adjustingLease, setAdjustingLease] = useState<string | null>(null);
+  const [viewingActivity, setViewingActivity] = useState(false);
   const today = clock.today();
   return (
     <PortfolioProvider portfolioId={portfolioId} clock={clock}>
-      {adjustingLease ? (
+      {viewingActivity ? (
+        <ActivityScreen ctx={{ portfolioId, uid }} onBack={() => setViewingActivity(false)} />
+      ) : adjustingLease ? (
         <AdjustFromAdvanceScreen ctx={{ portfolioId, uid }} leaseId={adjustingLease} today={today} onDone={() => setAdjustingLease(null)} />
       ) : payingLease ? (
         <RecordPaymentScreen ctx={{ portfolioId, uid }} leaseId={payingLease} today={today} onDone={() => setPayingLease(null)} />
       ) : adding ? (
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
       ) : (
-        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onAdjustFromAdvance={setAdjustingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
+        <>
+          <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onAdjustFromAdvance={setAdjustingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
+          <Pressable accessibilityRole="button" accessibilityLabel={activityStrings.open} onPress={() => setViewingActivity(true)} style={styles.activity}>
+            <Text style={styles.activityText}>{activityStrings.open}</Text>
+          </Pressable>
+        </>
       )}
     </PortfolioProvider>
   );
@@ -65,5 +75,7 @@ export function AppRoot({ clock = defaultClock }: { clock?: Clock } = {}) {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   button: { backgroundColor: '#0F4C45', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 8 },
+  activity: { padding: 16, alignItems: 'center' },
+  activityText: { color: '#0F4C45' },
   buttonText: { color: '#F4F0E5' },
 });

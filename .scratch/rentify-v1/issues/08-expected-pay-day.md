@@ -6,11 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] Fewer than three payments: the lease start date plus five days, clamped into the rent window
-- [ ] Three or more payments: the median of the last six payment dates plus one day, clamped into the rent window
-- [ ] The date used is the date received, not the date recorded
-- [ ] Recomputed after each payment
-- [ ] A landlord override always wins and persists
-- [ ] Clamping applies at both ends: a tenant who habitually pays past the window surfaces as overdue rather than as expected today
-- [ ] The value is shown in words on the lease screen, so the landlord can judge whether it is right
-- [ ] Tests as tables of payment histories: below the threshold, at it, with an outlier month, with an override present, with a habitual day outside the window
+- [x] Fewer than three payments: the lease start date plus five days, clamped into the rent window
+- [x] Three or more payments: the median of the last six payment dates plus one day, clamped into the rent window
+- [x] The date used is the date received, not the date recorded
+- [x] Recomputed after each payment (pure function of the payment list; the screen must call it on live data)
+- [x] A landlord override always wins and persists
+- [x] Clamping applies at both ends: a tenant who habitually pays past the window surfaces as overdue rather than as expected today
+- [ ] The value is shown in words on the lease screen, so the landlord can judge whether it is right (words + `setExpectedPayDayOverride` built; no lease screen exists yet to host them)
+- [x] Tests as tables of payment histories: below the threshold, at it, with an outlier month, with an override present, with a habitual day outside the window

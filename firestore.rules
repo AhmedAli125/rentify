@@ -105,7 +105,19 @@ service cloud.firestore {
       // Everything under a portfolio: one membership check at the portfolio document.
       // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
       match /{subcollection}/{docId=**} {
-        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && subcollection != 'leases' && isMember(portfolioId);
+        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && subcollection != 'leases' && subcollection != 'activity' && isMember(portfolioId);
+      }
+
+      // Activity (ticket 18): the accountability trail. Any member reads all of it; a record is only
+      // ever appended, in the signer's own name and with the server's time, and never edited or removed.
+      match /activity/{eventId} {
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId)
+          && request.resource.data.keys().hasAll(['type', 'by', 'at'])
+          && request.resource.data.type is string
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
       }
 
       // Leases (ticket 14): rent is a series of periods, so an update may append periods but
@@ -119,14 +131,18 @@ service cloud.firestore {
         allow create: if isMember(portfolioId) && validAdvanceFlag();
         allow update: if isMember(portfolioId) && validAdvanceFlag()
           && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
-          && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods;
+          && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods
+          // Expected Pay Day override (ticket 08): null, or a day of the rent window.
+          && (!('expectedPayDayOverride' in request.resource.data) || request.resource.data.expectedPayDayOverride == null
+            || (request.resource.data.expectedPayDayOverride is int
+              && request.resource.data.expectedPayDayOverride >= 1 && request.resource.data.expectedPayDayOverride <= 15));
         allow delete: if false;
       }
 
       // Charges (ticket 05): the id is the deterministic `{leaseId}_{YYYY-MM}` (ADR-0002), so a
       // client cannot mint a second charge for the same lease and month. Never hard-deleted.
       match /charges/{chargeId} {
-        function validCharge() {
+        function validRentCharge() {
           let d = request.resource.data;
           return d.keys().hasOnly(['leaseId', 'month', 'kind', 'proposedAmount', 'amountOverride', 'deleted'])
             && d.keys().hasAll(['leaseId', 'month', 'kind', 'proposedAmount'])
@@ -137,11 +153,29 @@ service cloud.firestore {
             && (!('amountOverride' in d) || (d.amountOverride is int && d.amountOverride >= 0))
             && (!('deleted' in d) || d.deleted is bool);
         }
+        // Ticket 10: a repair, late fee or other, typed by the landlord. The id is
+        // `{leaseId}_{kind}-{random}`, which can never equal a rent id `{leaseId}_{YYYY-MM}`.
+        function validManualCharge() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'month', 'kind', 'amount', 'note', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'month', 'kind', 'amount'])
+            && d.kind in ['repair', 'late-fee', 'other']
+            && d.leaseId is string && d.month is string
+            && chargeId.matches(d.leaseId + '_' + d.kind + '-.+')
+            && d.amount is int && d.amount > 0
+            && (!('note' in d) || d.note is string)
+            && (!('deleted' in d) || d.deleted is bool);
+        }
         allow read: if isMember(portfolioId);
-        allow create: if isMember(portfolioId) && validCharge();
-        allow update: if isMember(portfolioId) && validCharge()
-          && request.resource.data.leaseId == resource.data.leaseId
-          && request.resource.data.month == resource.data.month;
+        allow create: if isMember(portfolioId) && (validRentCharge() || validManualCharge());
+        allow update: if isMember(portfolioId)
+          && ((validRentCharge()
+               && request.resource.data.leaseId == resource.data.leaseId
+               && request.resource.data.month == resource.data.month)
+              // A manual charge is immutable except for the soft-delete flag.
+              || (resource.data.kind != 'rent'
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
+                  && request.resource.data.deleted is bool));
         allow delete: if false;
       }
 

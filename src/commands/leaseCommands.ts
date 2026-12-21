@@ -8,7 +8,7 @@ import type { Lease, Month } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
 import type { CommandContext } from './rentalCommands';
 
-export type LeaseErrorCode = 'rent-required' | 'before-lease-start' | 'not-after-latest-period' | 'no-end-date' | 'end-not-later';
+export type LeaseErrorCode = 'rent-required' | 'before-lease-start' | 'not-after-latest-period' | 'no-end-date' | 'end-not-later' | 'day-outside-window';
 
 export class LeaseError extends Error {
   constructor(readonly code: LeaseErrorCode) {
@@ -45,5 +45,18 @@ export async function extendLease(ctx: CommandContext, lease: Lease, endDate: Pa
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), lease.id), { endDate });
   batch.set(doc(col(ctx, 'activity')), { type: 'leaseExtended', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, endDate });
+  await batch.commit();
+}
+
+/**
+ * The landlord's override of the Expected Pay Day: a day inside the rent window (1 to 15), or null to
+ * go back to the learned one. Refused outside the window because clamping there is deliberate.
+ */
+export async function setExpectedPayDayOverride(ctx: CommandContext, lease: Lease, day: number | null): Promise<void> {
+  if (day !== null && (!Number.isInteger(day) || day < 1 || day > 15)) throw new LeaseError('day-outside-window');
+
+  const batch = writeBatch(getFirestore());
+  batch.update(doc(col(ctx, 'leases'), lease.id), { expectedPayDayOverride: day });
+  batch.set(doc(col(ctx, 'activity')), { type: 'expectedPayDaySet', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, day });
   await batch.commit();
 }

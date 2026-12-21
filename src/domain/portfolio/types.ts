@@ -27,6 +27,8 @@ export type Lease = {
   endDate: PakistanDate | null;
   rentPeriods: RentPeriod[];
   advanceAgreed: Money;
+  /** Day of the rent window (1 to 15) the landlord has set; wins over the learned Expected Pay Day. */
+  expectedPayDayOverride?: number | null;
   /** Changes no mechanics, only the settlement. Absent means refundable. */
   advanceNonRefundable?: boolean;
   deleted: boolean;
@@ -35,13 +37,20 @@ export type Lease = {
 // A month, 'YYYY-MM'.
 export type Month = string;
 
+export type ChargeKind = 'rent' | 'repair' | 'late-fee' | 'other';
+/** The kinds a landlord enters by hand; rent is generated, never typed in as a new charge. */
+export type ManualChargeKind = Exclude<ChargeKind, 'rent'>;
+export const MANUAL_CHARGE_KINDS: readonly ManualChargeKind[] = ['repair', 'late-fee', 'other'];
+
 // A rent charge, id `{leaseId}_{YYYY-MM}` (ADR-0002). `proposedAmount` is what the schedule derived
 // (prorated for a mid-month start); `amount` is what stands: the landlord's typed figure if any.
+// A manual charge (repair, late fee, other) has no proposal: its typed amount is both, its id is
+// `{leaseId}_{kind}-{random}`, and `month` is the month it was added.
 export type Charge = {
   id: string;
   leaseId: string;
   month: Month;
-  kind: 'rent';
+  kind: ChargeKind;
   proposedAmount: Money;
   amount: Money;
   deleted: boolean;

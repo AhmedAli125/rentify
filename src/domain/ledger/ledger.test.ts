@@ -35,6 +35,17 @@ const cases: Case[] = [
   { name: "a payment on a deleted charge is money received: it is credit, not lost", charges: [charge('2026-01', 30000, true)], payments: [pay(5000, 'l1_2026-01')], asOf: '2026-01-20', expect: { charged: 0, paid: 5000, remaining: 0, arrears: 0, credit: 5000 } },
 ];
 
+describe('deriveLedger with manual charges', () => {
+  const repair = { id: 'l1_repair-a', leaseId: 'l1', month: '2026-01', kind: 'repair', proposedAmount: money(4000), amount: money(4000), deleted: false } as Charge;
+  it('a repair is partly payable and falls into arrears after the window, exactly as rent does', () => {
+    const view = deriveLedger(lease, [repair], [pay(1500, 'l1_repair-a')], pakistanDate('2026-02-03'));
+    expect(view).toMatchObject({ chargedToDate: 4000, paidToDate: 1500, remaining: 2500, arrears: 2500, collection: 'arrears' });
+  });
+  it('a deleted manual charge counts for nothing', () => {
+    expect(deriveLedger(lease, [{ ...repair, deleted: true }], [], pakistanDate('2026-02-03')).remaining).toBe(0);
+  });
+});
+
 describe('deriveLedger', () => {
   it.each(cases)('$name', ({ charges, payments, asOf, expect: e }) => {
     const view = deriveLedger(lease, charges, payments, pakistanDate(asOf));

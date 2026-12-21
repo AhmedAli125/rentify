@@ -113,9 +113,9 @@ describe('portfolio creation', () => {
 
 describe('rental collections (ticket 04)', () => {
   beforeEach(seed);
-  const rental = ['properties/pr1', 'units/u9', 'tenants/t1', 'leases/l1', 'activity/a1'];
+  const rental = ['properties/pr1', 'units/u9', 'tenants/t1', 'leases/l1'];
 
-  it('a member creates and reads a rental across properties, units, tenants, leases and activity', async () => {
+  it('a member creates and reads a rental across properties, units, tenants, and leases', async () => {
     const db = env.authenticatedContext('alice').firestore();
     for (const path of rental) {
       await assertSucceeds(setDoc(doc(db, `portfolios/pA/${path}`), { x: 1 }));
@@ -185,6 +185,52 @@ describe('charges (ticket 05)', () => {
     await assertFails(setDoc(doc(db, 'portfolios/pB/charges/l1_2026-01'), charge));
     await assertFails(getDocs(collection(db, 'portfolios/pB/charges')));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+  });
+});
+
+describe('manual charges (ticket 10)', () => {
+  beforeEach(seed);
+  const manual = { leaseId: 'l1', month: '2026-02', kind: 'repair', amount: 4500, note: 'tap', deleted: false };
+  const path = 'portfolios/pA/charges/l1_repair-a1';
+
+  it('a member creates a repair, late fee or other under {leaseId}_{kind}-{id}', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, path), manual));
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/charges/l1_late-fee-b2'), { ...manual, kind: 'late-fee' }));
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/charges/l1_other-c3'), { ...manual, kind: 'other' }));
+  });
+
+  it('refuses ids that do not match the lease and kind, or that squat on a rent id', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pA/charges/random'), manual));
+    await assertFails(setDoc(doc(db, 'portfolios/pA/charges/l1_late-fee-b2'), manual)); // id says late-fee, kind says repair
+    await assertFails(setDoc(doc(db, 'portfolios/pA/charges/l2_repair-a1'), manual)); // another lease's prefix
+    await assertFails(setDoc(doc(db, 'portfolios/pA/charges/l1_2026-02'), manual)); // would block the rent charge
+  });
+
+  it('refuses malformed manual charges: unknown field, zero, negative, fractional, missing amount', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, path), { ...manual, extra: 1 }));
+    await assertFails(setDoc(doc(db, path), { ...manual, amount: 0 }));
+    await assertFails(setDoc(doc(db, path), { ...manual, amount: -5 }));
+    await assertFails(setDoc(doc(db, path), { ...manual, amount: 10.5 }));
+    await assertFails(setDoc(doc(db, path), { leaseId: 'l1', month: '2026-02', kind: 'repair' }));
+  });
+
+  it('allows only the soft-delete flag to change afterwards; never a hard delete', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await setDoc(doc(db, path), manual);
+    await assertFails(updateDoc(doc(db, path), { amount: 1 }));
+    await assertFails(updateDoc(doc(db, path), { kind: 'other' }));
+    await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
+    await assertFails(deleteDoc(doc(db, path)));
+  });
+
+  it("is not writable or readable across portfolios", async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pB/charges/l1_repair-a1'), manual));
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'portfolios/pB/charges/l1_repair-a1'), manual));
+    await assertFails(getDoc(doc(db, 'portfolios/pB/charges/l1_repair-a1')));
   });
 });
 
@@ -300,6 +346,17 @@ describe('leases (ticket 14)', () => {
     await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
   });
 
+  it('a member sets, changes and clears the Expected Pay Day override, inside the rent window only', async () => {
+    await seedLease();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(updateDoc(doc(db, path), { expectedPayDayOverride: 10 }));
+    await assertSucceeds(updateDoc(doc(db, path), { expectedPayDayOverride: 15 }));
+    await assertSucceeds(updateDoc(doc(db, path), { expectedPayDayOverride: null }));
+    await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: 16 }));
+    await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: 0 }));
+    await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: '5' }));
+  });
+
   it('advance refundability (ticket 12): a boolean flag only, on create and update', async () => {
     const db = env.authenticatedContext('alice').firestore();
     await assertSucceeds(setDoc(doc(db, 'portfolios/pA/leases/l2'), { ...lease, advanceAgreed: 60000, advanceNonRefundable: true }));
@@ -314,5 +371,60 @@ describe('leases (ticket 14)', () => {
     await seedLease();
     await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), path)));
     await assertFails(updateDoc(doc(env.authenticatedContext('bob').firestore(), path), { endDate: '2026-12-31' }));
+  });
+});
+
+describe('activity (ticket 18)', () => {
+  beforeEach(async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'portfolios/pA'), { ...portfolioFor('alice'), memberUids: ['alice', 'carol'], members: { alice: { joinedAt: 1 }, carol: { joinedAt: 1 } } });
+      await setDoc(doc(ctx.firestore(), 'portfolios/pA/activity/e1'), { type: 'paymentDeleted', by: 'alice', at: 1 });
+    });
+  });
+  const event = { type: 'recordRestored', by: 'alice', at: serverTimestamp(), kind: 'payment', recordId: 'pay1' };
+
+  it('every member reads the whole feed, including other landlords\' entries', async () => {
+    const db = env.authenticatedContext('carol').firestore();
+    await assertSucceeds(getDocs(collection(db, 'portfolios/pA/activity')));
+    await assertSucceeds(getDoc(doc(db, 'portfolios/pA/activity/e1')));
+  });
+
+  it('a member appends an entry in their own name with server time', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/activity/e2'), event));
+  });
+
+  it('refuses an entry in someone else\'s name, with a made-up time, or missing fields', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pA/activity/e2'), { ...event, by: 'carol' }));
+    await assertFails(setDoc(doc(db, 'portfolios/pA/activity/e2'), { ...event, at: 1 }));
+    await assertFails(setDoc(doc(db, 'portfolios/pA/activity/e2'), { type: 'x', by: 'alice' }));
+  });
+
+  it('entries are never edited or removed, by anyone', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(updateDoc(doc(db, 'portfolios/pA/activity/e1'), { by: 'carol' }));
+    await assertFails(deleteDoc(doc(db, 'portfolios/pA/activity/e1')));
+  });
+
+  it('outsiders neither read nor write', async () => {
+    const bob = env.authenticatedContext('bob').firestore();
+    await assertFails(getDocs(collection(bob, 'portfolios/pA/activity')));
+    await assertFails(setDoc(doc(bob, 'portfolios/pA/activity/e3'), { ...event, by: 'bob' }));
+  });
+
+  it('a deleted payment, charge or lease can be restored by any member, and still is never hard-deleted', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'portfolios/pA/payments/pay1'), { leaseId: 'l1', target: 'advance', amount: 100, method: 'cash', dateReceived: '2026-01-05', note: '', recordedBy: 'alice', recordedAt: 1, deleted: true });
+      await setDoc(doc(db, 'portfolios/pA/charges/l1_2026-01'), { leaseId: 'l1', month: '2026-01', kind: 'rent', proposedAmount: 100, deleted: true });
+      await setDoc(doc(db, 'portfolios/pA/leases/l1'), { rentPeriods: [{ effectiveFrom: '2026-01', amount: 100 }], deleted: true });
+    });
+    const db = env.authenticatedContext('carol').firestore();
+    await assertSucceeds(updateDoc(doc(db, 'portfolios/pA/payments/pay1'), { deleted: false }));
+    await assertSucceeds(updateDoc(doc(db, 'portfolios/pA/charges/l1_2026-01'), { deleted: false }));
+    await assertSucceeds(updateDoc(doc(db, 'portfolios/pA/leases/l1'), { deleted: false }));
+    await assertFails(deleteDoc(doc(db, 'portfolios/pA/payments/pay1')));
   });
 });

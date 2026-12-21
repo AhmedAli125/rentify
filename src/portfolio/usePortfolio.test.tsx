@@ -111,6 +111,14 @@ describe('rent charge generation', () => {
     expect(commits()).toBe(0);
   });
 
+  it('reads a manual charge with its kind and typed amount, and never generates one', async () => {
+    seedLease('l1', '2026-01-10');
+    fake.docs.set('portfolios/p1/charges/l1_repair-a1', { leaseId: 'l1', month: '2026-01', kind: 'repair', amount: 4500, note: 'tap', deleted: false });
+    const { result } = await renderHook(() => usePortfolio(), { wrapper });
+    await waitFor(() => expect(result.current.portfolio.charges).toHaveLength(2)); // the generated rent + the repair
+    expect(result.current.portfolio.charges.find((c) => c.id === 'l1_repair-a1')).toMatchObject({ kind: 'repair', amount: 4500, proposedAmount: 4500, deleted: false });
+  });
+
   it('a later clock brings the new month; the earlier month is not regenerated', async () => {
     seedLease('l1', '2026-01-01');
     let day = pakistanDate('2026-01-15');
