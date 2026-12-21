@@ -1,4 +1,4 @@
-import { add, money, subtract, type Money } from '../money';
+import { add, money, subtract } from '../money';
 import type { Lease, Payment } from '../portfolio';
 import type { AdvanceReceipt, AdvanceView } from './types';
 
