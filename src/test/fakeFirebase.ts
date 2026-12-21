@@ -10,6 +10,8 @@ export function createFakeFirebase() {
   let listeners: Array<(u: FakeUser | null) => void> = [];
   let terminated = false;
   const calls: string[] = [];
+  let autoId = 0;
+  let snapshotListeners: Array<{ prefix: string; cb: (s: any) => void }> = [];
 
   const notify = () => listeners.forEach((l) => l(currentUser));
 
@@ -38,11 +40,23 @@ export function createFakeFirebase() {
     signOut: async () => { calls.push('signOut'); currentUser = null; notify(); },
   };
 
+  let offline = true;
+  const snapshotOf = (path: string) => ({
+    metadata: { fromCache: offline },
+    docs: [...docs.entries()]
+      .filter(([p]) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'))
+      .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d })),
+  });
+  const emitChanges = () => snapshotListeners.forEach((l) => l.cb(snapshotOf(l.prefix)));
+
   const matchesWhere = (data: any, w: any) => w.op === 'array-contains' && (data[w.field] ?? []).includes(w.value);
   const firestore = {
     getFirestore: () => ({}),
     collection: (_db: unknown, path: string) => ({ path }),
-    doc: (a: any, p1: string) => ({ path: a.path ? `${a.path}/${p1}` : p1 }),
+    doc: (a: any, p1?: string) => {
+      const id = p1 ?? `auto${++autoId}`;
+      return { path: `${a.path}/${id}`, id };
+    },
     where: (field: string, op: string, value: unknown) => ({ field, op, value }),
     query: (col: { path: string }, ...wheres: any[]) => ({ path: col.path, wheres }),
     getDocs: async (q: { path: string; wheres: any[] }) => {
@@ -52,7 +66,23 @@ export function createFakeFirebase() {
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },
-    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); },
+    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); emitChanges(); },
+    writeBatch: () => {
+      const ops: Array<[string, Record<string, any>]> = [];
+      const batch = {
+        set: (ref: { path: string }, data: Record<string, any>) => { ops.push([ref.path, data]); return batch; },
+        commit: async () => { calls.push('commit'); ops.forEach(([p, d]) => docs.set(p, d)); emitChanges(); },
+      };
+      return batch;
+    },
+    // Fires immediately from "cache", then again on every write; fromCache stays true while `offline`.
+    onSnapshot: (col: { path: string }, ...rest: any[]) => {
+      const cb = rest.find((r) => typeof r === 'function') as (s: any) => void;
+      const entry = { prefix: col.path, cb };
+      snapshotListeners.push(entry);
+      queueMicrotask(() => snapshotListeners.includes(entry) && cb(snapshotOf(col.path)));
+      return () => { snapshotListeners = snapshotListeners.filter((l) => l !== entry); };
+    },
     serverTimestamp: () => 'SERVER_TS',
     terminate: async () => { calls.push('terminate'); terminated = true; },
     clearPersistence: async () => {
@@ -65,7 +95,8 @@ export function createFakeFirebase() {
   return {
     auth, firestore, docs, calls,
     seedAccount: (email: string, password: string, uid: string) => accounts.set(email, { uid, password }),
-    reset: () => { docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; listeners = []; },
+    setOffline: (v: boolean) => { offline = v; emitChanges(); },
+    reset: () => { offline = true; snapshotListeners = []; autoId = 0; docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; listeners = []; },
     restoreSession: (u: FakeUser) => { currentUser = u; },
   };
 }
