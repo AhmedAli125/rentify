@@ -5,6 +5,26 @@ import { SignInScreen } from './auth/SignInScreen';
 import { signOut } from './auth/authCommands';
 import { strings } from './auth/strings';
 import { useSession } from './auth/useSession';
+import { PortfolioProvider } from './portfolio/usePortfolio';
+import { systemClock } from './platform/clock';
+import { AddRentalScreen } from './rentals/AddRentalScreen';
+import { RentalsListScreen } from './rentals/RentalsListScreen';
+
+const clock = systemClock();
+
+function Rentals({ uid, portfolioId }: { uid: string; portfolioId: string }) {
+  const [adding, setAdding] = useState(false);
+  const today = clock.today();
+  return (
+    <PortfolioProvider portfolioId={portfolioId}>
+      {adding ? (
+        <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
+      ) : (
+        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} />
+      )}
+    </PortfolioProvider>
+  );
+}
 
 export function AppRoot() {
   const [attempt, setAttempt] = useState(0);
@@ -29,15 +49,7 @@ export function AppRoot() {
         </View>
       );
     case 'ready':
-      // Placeholder landing: ticket 04 replaces this with the rentals list.
-      return (
-        <View style={styles.center}>
-          <Text>{strings.landed}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={strings.signOut} onPress={() => signOut()} style={styles.button}>
-            <Text style={styles.buttonText}>{strings.signOut}</Text>
-          </Pressable>
-        </View>
-      );
+      return <Rentals uid={session.uid} portfolioId={session.portfolioId} />;
   }
 }
 

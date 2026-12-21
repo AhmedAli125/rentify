@@ -10,6 +10,8 @@ export function createFakeFirebase() {
   let listeners: Array<(u: FakeUser | null) => void> = [];
   let terminated = false;
   const calls: string[] = [];
+  let autoId = 0;
+  let snapshotListeners: Array<{ prefix: string; cb: (s: any) => void }> = [];
 
   const notify = () => listeners.forEach((l) => l(currentUser));
 
@@ -56,11 +58,23 @@ export function createFakeFirebase() {
     }
     docs.set(path, next);
   };
+  let offline = true;
+  const snapshotOf = (path: string) => ({
+    metadata: { fromCache: offline },
+    docs: [...docs.entries()]
+      .filter(([p]) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'))
+      .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d })),
+  });
+  const emitChanges = () => snapshotListeners.forEach((l) => l.cb(snapshotOf(l.prefix)));
+
   const matchesWhere = (data: any, w: any) => w.op === 'array-contains' && (data[w.field] ?? []).includes(w.value);
   const firestore = {
     getFirestore: () => ({}),
     collection: (_db: unknown, path: string) => ({ path }),
-    doc: (a: any, p1: string) => ({ path: a.path ? `${a.path}/${p1}` : p1 }),
+    doc: (a: any, p1?: string) => {
+      const id = p1 ?? `auto${++autoId}`;
+      return { path: `${a.path}/${id}`, id };
+    },
     where: (field: string, op: string, value: unknown) => ({ field, op, value }),
     query: (col: { path?: string; group?: string }, ...wheres: any[]) => ({ ...col, wheres }),
     getDocs: async (q: { path?: string; group?: string; wheres: any[] }) => {
@@ -78,22 +92,32 @@ export function createFakeFirebase() {
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },
-    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); },
+    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); emitChanges(); },
     getDoc: async (ref: { path: string }) => ({ exists: () => docs.has(ref.path), data: () => docs.get(ref.path) }),
-    deleteDoc: async (ref: { path: string }) => { docs.delete(ref.path); },
-    updateDoc: async (ref: { path: string }, patch: Record<string, any>) => { applyUpdate(ref.path, patch); },
+    deleteDoc: async (ref: { path: string }) => { docs.delete(ref.path); emitChanges(); },
+    updateDoc: async (ref: { path: string }, patch: Record<string, any>) => { applyUpdate(ref.path, patch); emitChanges(); },
     writeBatch: () => {
       const ops: Array<() => void> = [];
-      return {
-        update: (ref: { path: string }, patch: Record<string, any>) => { ops.push(() => applyUpdate(ref.path, patch)); },
-        delete: (ref: { path: string }) => { ops.push(() => { docs.delete(ref.path); }); },
-        commit: async () => { ops.forEach((o) => o()); },
+      const batch = {
+        set: (ref: { path: string }, data: Record<string, any>) => { ops.push(() => { docs.set(ref.path, data); }); return batch; },
+        update: (ref: { path: string }, patch: Record<string, any>) => { ops.push(() => applyUpdate(ref.path, patch)); return batch; },
+        delete: (ref: { path: string }) => { ops.push(() => { docs.delete(ref.path); }); return batch; },
+        commit: async () => { calls.push('commit'); ops.forEach((o) => o()); emitChanges(); },
       };
+      return batch;
     },
     collectionGroup: (_db: unknown, id: string) => ({ group: id }),
     arrayUnion: (...v: unknown[]) => ({ __op: 'union', v }),
     arrayRemove: (...v: unknown[]) => ({ __op: 'remove', v }),
     deleteField: () => ({ __op: 'delete' }),
+    // Fires immediately from "cache", then again on every write; fromCache stays true while `offline`.
+    onSnapshot: (col: { path: string }, ...rest: any[]) => {
+      const cb = rest.find((r) => typeof r === 'function') as (s: any) => void;
+      const entry = { prefix: col.path, cb };
+      snapshotListeners.push(entry);
+      queueMicrotask(() => snapshotListeners.includes(entry) && cb(snapshotOf(col.path)));
+      return () => { snapshotListeners = snapshotListeners.filter((l) => l !== entry); };
+    },
     serverTimestamp: () => 'SERVER_TS',
     terminate: async () => { calls.push('terminate'); terminated = true; },
     clearPersistence: async () => {
@@ -106,7 +130,8 @@ export function createFakeFirebase() {
   return {
     auth, firestore, docs, calls,
     seedAccount: (email: string, password: string, uid: string) => accounts.set(email, { uid, password }),
-    reset: () => { docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; listeners = []; },
+    setOffline: (v: boolean) => { offline = v; emitChanges(); },
+    reset: () => { offline = true; snapshotListeners = []; autoId = 0; docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; listeners = []; },
     restoreSession: (u: FakeUser) => { currentUser = u; },
   };
 }
