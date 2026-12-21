@@ -8,11 +8,11 @@
 
 Charges are derived on the client and written under deterministic identifiers (ADR-0002). Generation happens in the portfolio store's sync, not in a screen: it must not depend on which screen the landlord opens first, and must not run twice per session.
 
-- [ ] Rent charges are generated from the lease's rent periods and the calendar month
-- [ ] Charge identifiers are deterministic; generating twice produces one charge, not two
+- [x] Rent charges are generated from the lease's rent periods and the calendar month
+- [x] Charge identifiers are deterministic; generating twice produces one charge, not two
 - [ ] Two devices generating the same month while offline converge on a single charge after sync
-- [ ] A lease starting mid-month produces a first charge prorated by days
+- [x] A lease starting mid-month produces a first charge prorated by days
 - [ ] Any proposed prorated amount can be overwritten with a typed figure
-- [ ] Generation is verifiable by advancing the fixed clock, without waiting for a real month boundary
-- [ ] Generation is independent of navigation: it happens whichever screen is opened first
-- [ ] Tests cover a mid-month start, a full month, and a month with no active lease
+- [x] Generation is verifiable by advancing the fixed clock, without waiting for a real month boundary
+- [x] Generation is independent of navigation: it happens whichever screen is opened first
+- [x] Tests cover a mid-month start, a full month, and a month with no active lease
