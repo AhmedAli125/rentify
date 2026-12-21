@@ -22,7 +22,7 @@ const dateText = (d: string) => formatDate(d as PakistanDate, getLocale());
  * One lease in full: every charge and payment with the running balance. It computes nothing; every
  * figure comes from `deriveStatement`. The advance is not part of it and keeps its own panel.
  */
-export function LeaseStatementScreen({ ctx, leaseId, today, onBack }: { ctx: CommandContext; leaseId: string; today: PakistanDate; onBack: () => void }) {
+export function LeaseStatementScreen({ ctx, leaseId, today, onAdjustFromAdvance, onBack }: { ctx: CommandContext; leaseId: string; today: PakistanDate; onAdjustFromAdvance: (leaseId: string) => void; onBack: () => void }) {
   const { portfolio } = usePortfolio();
   const [adding, setAdding] = useState<'repair' | 'late-fee' | null>(null);
   const lease = portfolio.leases.find((l) => l.id === leaseId);
@@ -50,7 +50,7 @@ export function LeaseStatementScreen({ ctx, leaseId, today, onBack }: { ctx: Com
             <Text style={styles.note}>{s.balance(rupees(e.balance))}</Text>
           </View>
         ))}
-        <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={(id, flag) => void setAdvanceNonRefundable(ctx, id, flag)} />
+        <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={(id, flag) => void setAdvanceNonRefundable(ctx, id, flag)} onAdjust={onAdjustFromAdvance} />
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel={s.addCharge} onPress={() => setAdding('repair')}>
         <Text style={styles.link}>{s.addCharge}</Text>

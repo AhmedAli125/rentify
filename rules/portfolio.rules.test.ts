@@ -248,6 +248,39 @@ describe('payments (ticket 06)', () => {
     await assertSucceeds(setDoc(doc(db, 'portfolios/pA/payments/pay2'), advance));
   });
 
+  it('a member records an advance adjustment: a charge payment sourced from the advance, with no method', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    const { method: _method, ...rest } = payment;
+    void _method;
+    const adjustment = { ...rest, source: 'advance' };
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/payments/adj1'), adjustment));
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/payments/adj2'), { ...payment, source: 'cash' }));
+  });
+
+  it('refuses malformed adjustments: against the advance itself, with a method, or an unknown source', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    const { method: _method, ...rest } = payment;
+    void _method;
+    const adjustment = { ...rest, source: 'advance' };
+    const { chargeId: _c, ...noCharge } = adjustment;
+    void _c;
+    await assertFails(setDoc(doc(db, path), { ...noCharge, target: 'advance' }));
+    await assertFails(setDoc(doc(db, path), { ...adjustment, method: 'cash' }));
+    await assertFails(setDoc(doc(db, path), { ...adjustment, source: 'barter' }));
+    await assertFails(setDoc(doc(db, path), rest)); // cash still needs a method
+    await assertFails(setDoc(doc(db, path), { ...adjustment, amount: 0 }));
+    await assertFails(setDoc(doc(db, path), { ...adjustment, recordedBy: 'bob' }));
+  });
+
+  it('an adjustment can be soft-deleted but not edited', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    const { method: _method, ...rest } = payment;
+    void _method;
+    await setDoc(doc(db, path), { ...rest, source: 'advance' });
+    await assertFails(updateDoc(doc(db, path), { source: 'cash' }));
+    await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
+  });
+
   it('refuses a payment recorded in someone else\'s name', async () => {
     const db = env.authenticatedContext('alice').firestore();
     await assertFails(setDoc(doc(db, path), { ...payment, recordedBy: 'bob' }));

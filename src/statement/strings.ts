@@ -11,6 +11,6 @@ export const statementStrings = {
   get recordedByOther() { return t('statement.recordedBy.other'); },
   balance: (amount: string) => t('statement.balance', { amount }),
   charged: (category: ChargeKind, date: string) => t('statement.charged', { category: t(`charges.kind.${category}`), date }),
-  paid: (method: PaymentMethod, date: string) => t('statement.paid', { method: t(`payments.method.${method}`), date }),
+  paid: (method: PaymentMethod | null, date: string) => method === null ? t('statement.paidFromAdvance', { date }) : t('statement.paid', { method: t(`payments.method.${method}`), date }),
   recordedBy: (isYou: boolean) => (isYou ? t('statement.recordedBy.you') : t('statement.recordedBy.other')),
 };

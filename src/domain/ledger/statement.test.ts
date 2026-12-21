@@ -42,6 +42,13 @@ describe('deriveStatement', () => {
     expect(s.entries[1]).toMatchObject({ kind: 'payment', method: 'jazzcash', date: '2026-04-10', recordedBy: 'u9', note: 'late', amount: 5000 });
   });
 
+  it('shows an advance adjustment against a charge with no method, so the balance still matches the ledger', () => {
+    const charges = [charge('2026-01', 30000)];
+    const payments = [pay('adj', 30000, 'l1_2026-01', '2026-01-20', { source: 'advance', method: null })];
+    const s = deriveStatement(lease, charges, payments, asOf);
+    expect(s.entries[1]).toMatchObject({ kind: 'payment', method: null, amount: 30000, balance: 0 });
+  });
+
   it('leaves out the advance, soft-deleted records, other leases and charges not begun', () => {
     const charges = [charge('2026-01', 30000), charge('2026-02', 30000, 'rent', 'l1_2026-02', true), charge('2026-09', 30000)];
     const payments = [

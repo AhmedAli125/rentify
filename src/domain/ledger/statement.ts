@@ -5,7 +5,8 @@ import type { PakistanDate } from '../../platform/clock';
 // One line of the lease statement. `balance` is what is owed after this line (negative: credit).
 export type StatementEntry =
   | { kind: 'charge'; id: string; date: string; category: ChargeKind; amount: Money; balance: Money }
-  | { kind: 'payment'; id: string; date: string; method: PaymentMethod; recordedBy: string; note: string; amount: Money; balance: Money };
+  | { kind: 'payment'; id: string; date: string; /** Null for an advance adjustment: no money changed hands. */
+      method: PaymentMethod | null; recordedBy: string; note: string; amount: Money; balance: Money };
 
 export type Statement = { entries: StatementEntry[]; balance: Money };
 
