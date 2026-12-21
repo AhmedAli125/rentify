@@ -6,12 +6,13 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 import { generateRentCharges } from '../commands/chargeCommands';
 
 import { emptyPortfolio, type Charge, type Payment, type Portfolio } from '../domain/portfolio';
+import type { Settlement } from '../domain/settlement';
 import type { Clock } from '../platform/clock';
 
 export type SyncStatus = 'loading' | 'ready' | 'offline';
 export type PortfolioState = { status: SyncStatus; portfolio: Portfolio };
 
-const COLLECTIONS = ['properties', 'units', 'tenants', 'leases', 'charges', 'payments'] as const;
+const COLLECTIONS = ['properties', 'units', 'tenants', 'leases', 'charges', 'payments', 'settlements'] as const;
 type Name = (typeof COLLECTIONS)[number];
 type Slice = { docs: Array<Record<string, unknown>>; fromCache: boolean };
 
@@ -46,6 +47,13 @@ function toPayment(raw: Record<string, unknown>): Payment {
     recordedBy: raw.recordedBy as string,
     deleted: raw.deleted === true,
   };
+}
+
+// A settlement is stored as the frozen record it is; only the id (the lease's) and server time need shaping.
+function toSettlement(raw: Record<string, unknown>): Settlement {
+  const { id: _id, settledAt: _at, ...rest } = raw;
+  void _id; void _at;
+  return rest as unknown as Settlement;
 }
 
 export function PortfolioProvider({ portfolioId, clock, children }: { portfolioId: string; clock: Clock; children: ReactNode }) {
@@ -84,6 +92,7 @@ export function PortfolioProvider({ portfolioId, clock, children }: { portfolioI
         leases: get('leases'),
         charges: get('charges').map(toCharge),
         payments: get('payments').map(toPayment),
+        settlements: get('settlements').map(toSettlement),
       } as unknown as Portfolio,
     };
   }, [slices]);

@@ -1,5 +1,6 @@
 import type { Money } from '../money';
 import type { PakistanDate } from '../../platform/clock';
+import type { Settlement } from '../settlement/types';
 
 // `archived` hides a place that carries history from new use without erasing it (ticket 15).
 export type Property = { id: string; address: string; archived?: boolean };
@@ -86,6 +87,8 @@ export type Portfolio = {
   leases: Lease[];
   charges: Charge[];
   payments: Payment[];
+  /** One frozen record per settled lease, keyed by lease id (ticket 16). */
+  settlements: Settlement[];
 };
 
-export const emptyPortfolio: Portfolio = { properties: [], units: [], tenants: [], leases: [], charges: [], payments: [] };
+export const emptyPortfolio: Portfolio = { properties: [], units: [], tenants: [], leases: [], charges: [], payments: [], settlements: [] };

@@ -476,3 +476,58 @@ describe('ending a lease (ticket 15)', () => {
     await assertFails(deleteDoc(doc(db, 'portfolios/pA/charges/l1_2026-01')));
   });
 });
+
+describe('settlements (ticket 16)', () => {
+  beforeEach(seed);
+  const path = 'portfolios/pA/settlements/l1';
+  const record = () => ({
+    leaseId: 'l1', settledOn: '2026-04-10', settledBy: 'alice', settledAt: serverTimestamp(),
+    advanceHeld: 5000, arrears: 2000, deductions: [{ description: 'Broken door', amount: 1500 }], deductionChargeIds: ['l1_repair-x'], deductionsTotal: 1500,
+    owed: 3500, appliedFromAdvance: 3500, net: 1500, refund: 1500, forfeited: 0, tenantOwes: 0, nonRefundable: false,
+  });
+
+  it('a member makes the settlement as one batch with its deduction charge and advance adjustments', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'portfolios/pA/charges/l1_repair-x'), { leaseId: 'l1', month: '2026-04', kind: 'repair', amount: 1500, note: 'Broken door', deleted: false });
+    batch.set(doc(db, 'portfolios/pA/payments/adj1'), {
+      leaseId: 'l1', target: 'charge', source: 'advance', chargeId: 'l1_repair-x', amount: 1500, dateReceived: '2026-04-10', note: 'Settlement', recordedBy: 'alice', recordedAt: serverTimestamp(), deleted: false,
+    });
+    batch.set(doc(db, path), record());
+    await assertSucceeds(batch.commit());
+  });
+
+  it('is frozen: it cannot be edited, replaced or deleted afterwards', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, path), record()));
+    await assertFails(updateDoc(doc(db, path), { refund: 9999 }));
+    await assertFails(setDoc(doc(db, path), { ...record(), refund: 0 }));
+    await assertFails(deleteDoc(doc(db, path)));
+  });
+
+  it('is keyed by its lease and recorded in the signer\'s own name with the server time', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pA/settlements/other'), record()));
+    await assertFails(setDoc(doc(db, path), { ...record(), settledBy: 'bob' }));
+    await assertFails(setDoc(doc(db, path), { ...record(), settledAt: 1 }));
+  });
+
+  it('refuses malformed figures, unknown fields and deductions without an amount', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, path), { ...record(), refund: 1.5 }));
+    await assertFails(setDoc(doc(db, path), { ...record(), extra: true }));
+    await assertFails(setDoc(doc(db, path), { ...record(), deductions: 'none' }));
+    const { deductions: _removed, ...rest } = record(); void _removed;
+    await assertFails(setDoc(doc(db, path), rest));
+  });
+
+  it("members read it; another landlord cannot read or write it; signed-out reads nothing", async () => {
+    const alice = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(alice, path), record()));
+    await assertSucceeds(getDoc(doc(alice, path)));
+    const bob = env.authenticatedContext('bob').firestore();
+    await assertFails(getDoc(doc(bob, path)));
+    await assertFails(setDoc(doc(bob, 'portfolios/pA/settlements/l2'), { ...record(), leaseId: 'l2', settledBy: 'bob' }));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+  });
+});
