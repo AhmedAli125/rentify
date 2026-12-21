@@ -6,6 +6,7 @@ import { SignInScreen } from './auth/SignInScreen';
 import { signOut } from './auth/authCommands';
 import { strings } from './auth/strings';
 import { useSession } from './auth/useSession';
+import { AdjustFromAdvanceScreen } from './advance/AdjustFromAdvanceScreen';
 import { PortfolioProvider } from './portfolio/usePortfolio';
 import { RecordPaymentScreen } from './payments/RecordPaymentScreen';
 import { systemClock, type Clock } from './platform/clock';
@@ -17,15 +18,18 @@ const defaultClock = systemClock();
 function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string; clock: Clock }) {
   const [adding, setAdding] = useState(false);
   const [payingLease, setPayingLease] = useState<string | null>(null);
+  const [adjustingLease, setAdjustingLease] = useState<string | null>(null);
   const today = clock.today();
   return (
     <PortfolioProvider portfolioId={portfolioId} clock={clock}>
-      {payingLease ? (
+      {adjustingLease ? (
+        <AdjustFromAdvanceScreen ctx={{ portfolioId, uid }} leaseId={adjustingLease} today={today} onDone={() => setAdjustingLease(null)} />
+      ) : payingLease ? (
         <RecordPaymentScreen ctx={{ portfolioId, uid }} leaseId={payingLease} today={today} onDone={() => setPayingLease(null)} />
       ) : adding ? (
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
       ) : (
-        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
+        <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onAdjustFromAdvance={setAdjustingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
       )}
     </PortfolioProvider>
   );

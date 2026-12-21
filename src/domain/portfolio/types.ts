@@ -57,9 +57,12 @@ export type Payment = {
   id: string;
   leaseId: string;
   target: 'charge' | 'advance';
+  /** An Advance Adjustment is a charge payment whose source is the advance, not cash. Absent means cash. */
+  source?: 'cash' | 'advance';
   chargeId: string | null;
   amount: Money;
-  method: PaymentMethod;
+  /** Null for an advance adjustment: no money changed hands. */
+  method: PaymentMethod | null;
   dateReceived: PakistanDate;
   note: string;
   recordedBy: string;

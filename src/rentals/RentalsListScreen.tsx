@@ -11,7 +11,7 @@ import type { PakistanDate } from '../platform/clock';
 import { paymentStrings as p } from '../payments/strings';
 import { rentalStrings as s } from './strings';
 
-export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void }) {
+export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void; onAdjustFromAdvance: (leaseId: string) => void }) {
   const { status, portfolio } = usePortfolio();
   const rows = listRentals(portfolio, today);
   return (
@@ -37,7 +37,7 @@ export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, on
             <Pressable accessibilityRole="button" accessibilityLabel={p.record} onPress={() => onRecordPayment(row.leaseId)}>
               <Text style={styles.link}>{p.record}</Text>
             </Pressable>
-            <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={onSetNonRefundable} />
+            <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={onSetNonRefundable} onAdjust={onAdjustFromAdvance} />
           </View>
           );
         })}
