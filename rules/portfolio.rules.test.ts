@@ -5,7 +5,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where } from 'firebase/firestore';
 
 setLogLevel('error'); // denied writes are the point; silence the SDK's warnings
 let env: RulesTestEnvironment;
@@ -236,5 +236,37 @@ describe('payments (ticket 06)', () => {
     await assertFails(setDoc(doc(db, 'portfolios/pB/payments/pay1'), payment));
     await assertFails(getDocs(collection(db, 'portfolios/pB/payments')));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+
+describe('leases (ticket 14)', () => {
+  beforeEach(seed);
+  const path = 'portfolios/pA/leases/l1';
+  const lease = { rentPeriods: [{ effectiveFrom: '2026-01', amount: 30000 }], endDate: null, deleted: false };
+  const seedLease = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), lease));
+
+  it('a member appends a rent period', async () => {
+    await seedLease();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(updateDoc(doc(db, path), { rentPeriods: arrayUnion({ effectiveFrom: '2026-04', amount: 35000 }) }));
+  });
+
+  it('refuses editing, replacing or dropping an existing period', async () => {
+    await seedLease();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(updateDoc(doc(db, path), { rentPeriods: [{ effectiveFrom: '2026-01', amount: 99999 }] }));
+    await assertFails(updateDoc(doc(db, path), { rentPeriods: [{ effectiveFrom: '2026-04', amount: 35000 }, { effectiveFrom: '2026-01', amount: 30000 }] }));
+    await assertFails(updateDoc(doc(db, path), { rentPeriods: [] }));
+  });
+
+  it('still allows renewal and soft-delete, which leave the periods alone', async () => {
+    await seedLease();
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(updateDoc(doc(db, path), { endDate: '2026-12-31' }));
+    await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
+  });
+
+  it('refuses hard delete and access from another portfolio', async () => {
+    await seedLease();
+    await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), path)));
+    await assertFails(updateDoc(doc(env.authenticatedContext('bob').firestore(), path), { endDate: '2026-12-31' }));
   });
 });

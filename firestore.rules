@@ -105,7 +105,17 @@ service cloud.firestore {
       // Everything under a portfolio: one membership check at the portfolio document.
       // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
       match /{subcollection}/{docId=**} {
-        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && isMember(portfolioId);
+        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && subcollection != 'leases' && isMember(portfolioId);
+      }
+
+      // Leases (ticket 14): rent is a series of periods, so an update may append periods but
+      // never edit, reorder or drop an existing one. Never hard-deleted (soft `deleted` flag).
+      match /leases/{leaseId} {
+        allow read, create: if isMember(portfolioId);
+        allow update: if isMember(portfolioId)
+          && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
+          && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods;
+        allow delete: if false;
       }
 
       // Charges (ticket 05): the id is the deterministic `{leaseId}_{YYYY-MM}` (ADR-0002), so a
