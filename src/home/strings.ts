@@ -5,6 +5,7 @@ export const homeStrings = {
   get title() { return t('home.title'); },
   get empty() { return t('home.empty'); },
   get expectedToday() { return t('home.expectedToday'); },
+  get endedLease() { return t('home.endedLease'); },
   get vacant() { return t('home.vacant'); },
   get back() { return t('home.back'); },
   get rentals() { return t('home.rentals'); },

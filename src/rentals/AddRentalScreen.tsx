@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 
 import { addRental, addUnit, type CommandContext, RentalError } from '../commands/rentalCommands';
 import { money } from '../domain/money';
-import { placeName } from '../domain/portfolio';
+import { placeName, tenantLeases } from '../domain/portfolio';
 import { usePortfolio } from '../portfolio/usePortfolio';
 import { pakistanDate, type PakistanDate } from '../platform/clock';
 import { type RentalFormError, rentalStrings as s } from './strings';
@@ -27,6 +27,7 @@ export function AddRentalScreen({ ctx, today, onDone }: { ctx: CommandContext; t
   const [address, setAddress] = useState('');
   const [unitIds, setUnitIds] = useState<string[]>([]);
   const [newUnitName, setNewUnitName] = useState('');
+  const [returning, setReturning] = useState<string | null>(null); // an existing tenant's id
   const [tenantName, setTenantName] = useState('');
   const [phone, setPhone] = useState('');
   const [cnic, setCnic] = useState('');
@@ -52,7 +53,7 @@ export function AddRentalScreen({ ctx, today, onDone }: { ctx: CommandContext; t
     try {
       await addRental(ctx, portfolio, {
         place: existing ? { kind: 'existing', unitIds } : { kind: 'new', address },
-        tenant: { name: tenantName, phone, cnic, alternateContact: alternate, notes },
+        tenant: returning ? { existingId: returning } : { name: tenantName, phone, cnic, alternateContact: alternate, notes },
         rent: parseRupees(rent),
         advanceAgreed: parseRupees(advance),
         startDate: date,
@@ -89,7 +90,7 @@ export function AddRentalScreen({ ctx, today, onDone }: { ctx: CommandContext; t
       {existing ? (
         <View style={styles.group}>
           <Text>{s.pickUnits}</Text>
-          {portfolio.units.map((u) => {
+          {portfolio.units.filter((u) => !u.archived).map((u) => {
             const label = placeName(portfolio, u.id);
             return (
               <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: unitIds.includes(u.id) }} onPress={() => toggle(u.id)} style={[styles.choice, unitIds.includes(u.id) && styles.chosen]}>
@@ -98,7 +99,7 @@ export function AddRentalScreen({ ctx, today, onDone }: { ctx: CommandContext; t
             );
           })}
           {field(s.newUnitName, newUnitName, setNewUnitName)}
-          {portfolio.properties.map((p) => (
+          {portfolio.properties.filter((p) => !p.archived).map((p) => (
             <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={s.addUnit} onPress={() => addNewUnit(p.id)}>
               <Text style={styles.link}>{`${s.addUnit}: ${p.address}`}</Text>
             </Pressable>
@@ -107,11 +108,36 @@ export function AddRentalScreen({ ctx, today, onDone }: { ctx: CommandContext; t
       ) : (
         field(s.address, address, setAddress)
       )}
-      {field(s.tenantName, tenantName, setTenantName)}
-      {field(s.tenantPhone, phone, setPhone, { keyboardType: 'phone-pad' })}
-      {field(s.cnic, cnic, setCnic, { keyboardType: 'number-pad' })}
-      {field(s.alternate, alternate, setAlternate)}
-      {field(s.notes, notes, setNotes, { multiline: true })}
+      {portfolio.tenants.length > 0 && (
+        <Pressable accessibilityRole="button" accessibilityLabel={returning ? s.newTenant : s.returningTenant} onPress={() => setReturning(returning ? null : '')}>
+          <Text style={styles.link}>{returning !== null ? s.newTenant : s.returningTenant}</Text>
+        </Pressable>
+      )}
+      {returning !== null ? (
+        <View style={styles.group}>
+          {portfolio.tenants.map((t) => (
+            <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={t.name} accessibilityState={{ selected: returning === t.id }} onPress={() => setReturning(t.id)} style={[styles.choice, returning === t.id && styles.chosen]}>
+              <Text>{t.name}</Text>
+            </Pressable>
+          ))}
+          {returning !== '' && (
+            <View style={styles.group}>
+              <Text>{s.pastLeases}</Text>
+              {tenantLeases(portfolio, returning).map((l) => (
+                <Text key={l.id}>{s.pastLease(l.unitIds.map((id) => placeName(portfolio, id)).join(', '), l.startDate, l.endDate)}</Text>
+              ))}
+            </View>
+          )}
+        </View>
+      ) : (
+        <>
+          {field(s.tenantName, tenantName, setTenantName)}
+          {field(s.tenantPhone, phone, setPhone, { keyboardType: 'phone-pad' })}
+          {field(s.cnic, cnic, setCnic, { keyboardType: 'number-pad' })}
+          {field(s.alternate, alternate, setAlternate)}
+          {field(s.notes, notes, setNotes, { multiline: true })}
+        </>
+      )}
       {field(s.rent, rent, setRent, { keyboardType: 'number-pad' })}
       {field(s.advance, advance, setAdvance, { keyboardType: 'number-pad' })}
       {field(s.startDate, startDate, setStartDate)}

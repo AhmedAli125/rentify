@@ -9,9 +9,10 @@ import { getLocale } from '../i18n';
 import { usePortfolio } from '../portfolio/usePortfolio';
 import type { PakistanDate } from '../platform/clock';
 import { paymentStrings as p } from '../payments/strings';
+import { leaseStrings as l } from '../lease/strings';
 import { rentalStrings as s } from './strings';
 
-export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void; onAdjustFromAdvance: (leaseId: string) => void }) {
+export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance, onEndLease }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void; onAdjustFromAdvance: (leaseId: string) => void; onEndLease: (leaseId: string) => void }) {
   const { status, portfolio } = usePortfolio();
   const rows = listRentals(portfolio, today);
   return (
@@ -31,12 +32,19 @@ export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, on
               <Text key={i}>{place}</Text>
             ))}
             <Text>{format(row.rent, getLocale())}</Text>
+            {row.endsOn && <Text style={styles.note}>{s.endsOn(row.endsOn)}</Text>}
+            {row.endedOn && <Text style={styles.note}>{s.endedOn(row.endedOn)}</Text>}
             <Text>{ledger.remaining > 0 ? p.remaining(format(ledger.remaining, getLocale())) : p.settled}</Text>
             {ledger.arrears > 0 && <Text style={styles.note}>{p.arrears(format(ledger.arrears, getLocale()))}</Text>}
             {ledger.credit > 0 && <Text>{p.credit(format(ledger.credit, getLocale()))}</Text>}
             <Pressable accessibilityRole="button" accessibilityLabel={p.record} onPress={() => onRecordPayment(row.leaseId)}>
               <Text style={styles.link}>{p.record}</Text>
             </Pressable>
+            {!row.endedOn && (
+              <Pressable accessibilityRole="button" accessibilityLabel={l.open} onPress={() => onEndLease(row.leaseId)}>
+                <Text style={styles.link}>{l.open}</Text>
+              </Pressable>
+            )}
             <AdvancePanel lease={lease} payments={portfolio.payments} onSetNonRefundable={onSetNonRefundable} onAdjust={onAdjustFromAdvance} />
           </View>
           );

@@ -34,6 +34,7 @@ function LeaseRow({ card, onRecordPayment }: { card: LeaseCard; onRecordPayment:
       <Text style={styles.state}>{s.state(card.collection)}</Text>
       {card.outstanding > 0 && <Text>{s.outstanding(money(card.outstanding))}</Text>}
       {card.urgency === 'expected-today' && <Text style={styles.note}>{s.expectedToday}</Text>}
+      {card.ended && <Text style={styles.note}>{s.endedLease}</Text>}
       {card.expiresOn && <Text style={styles.note}>{s.expiresOn(card.expiresOn)}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel={p.record} onPress={() => onRecordPayment(card.leaseId)}>
         <Text style={styles.link}>{p.record}</Text>
