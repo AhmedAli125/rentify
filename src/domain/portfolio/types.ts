@@ -27,6 +27,8 @@ export type Lease = {
   endDate: PakistanDate | null;
   rentPeriods: RentPeriod[];
   advanceAgreed: Money;
+  /** Changes no mechanics, only the settlement. Absent means refundable. */
+  advanceNonRefundable?: boolean;
   deleted: boolean;
 };
 
