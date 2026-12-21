@@ -25,6 +25,7 @@ const portfolio = (leases: Lease[]): Portfolio => ({
   leases,
   charges: [],
   payments: [],
+  settlements: [],
 });
 
 describe('currentRent', () => {

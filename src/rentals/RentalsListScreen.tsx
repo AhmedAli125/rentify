@@ -10,10 +10,11 @@ import { usePortfolio } from '../portfolio/usePortfolio';
 import type { PakistanDate } from '../platform/clock';
 import { paymentStrings as p } from '../payments/strings';
 import { leaseStrings as l } from '../lease/strings';
+import { settlementStrings as se } from '../settlement/strings';
 import { statementStrings as st } from '../statement/strings';
 import { rentalStrings as s } from './strings';
 
-export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance, onEndLease, onOpenStatement }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void; onAdjustFromAdvance: (leaseId: string) => void; onEndLease: (leaseId: string) => void; onOpenStatement?: (leaseId: string) => void }) {
+export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, onSetNonRefundable, onAdjustFromAdvance, onEndLease, onOpenStatement, onSettle }: { today: PakistanDate; onAdd: () => void; onSignOut: () => void; onRecordPayment: (leaseId: string) => void; onSetNonRefundable: (leaseId: string, nonRefundable: boolean) => void; onAdjustFromAdvance: (leaseId: string) => void; onEndLease: (leaseId: string) => void; onOpenStatement?: (leaseId: string) => void; onSettle?: (leaseId: string) => void }) {
   const { status, portfolio } = usePortfolio();
   const rows = listRentals(portfolio, today);
   return (
@@ -44,6 +45,11 @@ export function RentalsListScreen({ today, onAdd, onSignOut, onRecordPayment, on
             {!row.endedOn && (
               <Pressable accessibilityRole="button" accessibilityLabel={l.open} onPress={() => onEndLease(row.leaseId)}>
                 <Text style={styles.link}>{l.open}</Text>
+              </Pressable>
+            )}
+            {row.endedOn && onSettle && (
+              <Pressable accessibilityRole="button" accessibilityLabel={portfolio.settlements.some((x) => x.leaseId === row.leaseId) ? se.view : se.open} onPress={() => onSettle(row.leaseId)}>
+                <Text style={styles.link}>{portfolio.settlements.some((x) => x.leaseId === row.leaseId) ? se.view : se.open}</Text>
               </Pressable>
             )}
             {onOpenStatement && (
