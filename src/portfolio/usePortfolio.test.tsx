@@ -7,14 +7,18 @@ const fake = __fake();
 jest.mock('@react-native-firebase/firestore', () => require('../test/fakeFirebase').__fake().firestore);
 
 import { money } from '../domain/money';
-import { pakistanDate } from '../platform/clock';
+import { fixedClock, pakistanDate, type Clock } from '../platform/clock';
 import { addRental } from '../commands/rentalCommands';
 import { emptyPortfolio } from '../domain/portfolio';
 import { PortfolioProvider, usePortfolio } from './usePortfolio';
 
 beforeEach(() => fake.reset());
 
-const wrapper = ({ children }: { children: ReactNode }) => <PortfolioProvider portfolioId="p1">{children}</PortfolioProvider>;
+const wrapperAt = (clock: Clock) =>
+  function Wrapper({ children }: { children: ReactNode }) {
+    return <PortfolioProvider portfolioId="p1" clock={clock}>{children}</PortfolioProvider>;
+  };
+const wrapper = wrapperAt(fixedClock('2026-01-15'));
 
 describe('usePortfolio', () => {
   it('is loading outside a provider', async () => {
@@ -62,5 +66,69 @@ describe('usePortfolio', () => {
     await act(async () => fake.setOffline(false));
 
     expect(result.current.status).toBe('ready');
+  });
+});
+
+describe('rent charge generation', () => {
+  const seedLease = (id: string, startDate: string) =>
+    fake.docs.set(`portfolios/p1/leases/${id}`, {
+      tenantId: 't', unitIds: ['u'], startDate, endDate: null, advanceAgreed: 0, deleted: false,
+      rentPeriods: [{ effectiveFrom: startDate.slice(0, 7), amount: 30000 }],
+    });
+  const commits = () => fake.calls.filter((c) => c === 'commit').length;
+
+  it('materialises due charges as soon as the store loads, whichever screen is (not) open', async () => {
+    seedLease('l1', '2026-01-10');
+    const { result } = await renderHook(() => usePortfolio(), { wrapper }); // no screen at all
+    await waitFor(() => expect(result.current.portfolio.charges).toHaveLength(1));
+
+    expect(result.current.portfolio.charges[0]).toMatchObject({
+      id: 'l1_2026-01', leaseId: 'l1', month: '2026-01', proposedAmount: 21290, amount: 21290, deleted: false,
+    });
+  });
+
+  it('generates once: a re-render or further snapshots do not write again', async () => {
+    seedLease('l1', '2026-01-10');
+    const { result } = await renderHook(() => usePortfolio(), { wrapper });
+    await waitFor(() => expect(result.current.portfolio.charges).toHaveLength(1));
+    await act(async () => fake.setOffline(false));
+    expect(commits()).toBe(1);
+  });
+
+  it('generates offline, from the on-device cache', async () => {
+    seedLease('l1', '2026-01-01');
+    const { result } = await renderHook(() => usePortfolio(), { wrapper });
+    await waitFor(() => expect(result.current.portfolio.charges).toHaveLength(1));
+    expect(result.current.status).toBe('offline');
+  });
+
+  it('shows a typed amount as the standing amount and keeps the proposal', async () => {
+    seedLease('l1', '2026-01-10');
+    fake.docs.set('portfolios/p1/charges/l1_2026-01', { leaseId: 'l1', month: '2026-01', kind: 'rent', proposedAmount: 21290, amountOverride: 18000 });
+    const { result } = await renderHook(() => usePortfolio(), { wrapper });
+    await waitFor(() => expect(result.current.portfolio.charges).toHaveLength(1));
+    expect(result.current.portfolio.charges[0]).toMatchObject({ proposedAmount: 21290, amount: 18000 });
+    expect(commits()).toBe(0);
+  });
+
+  it('a later clock brings the new month; the earlier month is not regenerated', async () => {
+    seedLease('l1', '2026-01-01');
+    let day = pakistanDate('2026-01-15');
+    const { result } = await renderHook(() => usePortfolio(), { wrapper: wrapperAt({ today: () => day }) });
+    await waitFor(() => expect(result.current.portfolio.charges).toHaveLength(1));
+
+    day = pakistanDate('2026-02-01'); // the 1st arrives; any snapshot lets the store notice
+    await act(async () => fake.setOffline(false));
+
+    await waitFor(() => expect(result.current.portfolio.charges.map((c) => c.id)).toEqual(['l1_2026-01', 'l1_2026-02']));
+    expect(commits()).toBe(2);
+  });
+
+  it('picks up a lease added during the session', async () => {
+    const { result } = await renderHook(() => usePortfolio(), { wrapper });
+    await waitFor(() => expect(result.current.status).not.toBe('loading'));
+    seedLease('l2', '2026-01-01');
+    await act(async () => fake.setOffline(true)); // any snapshot delivers the new lease
+    await waitFor(() => expect(result.current.portfolio.charges.map((c) => c.id)).toEqual(['l2_2026-01']));
   });
 });

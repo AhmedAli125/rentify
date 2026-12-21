@@ -46,7 +46,7 @@ describe('generateRentCharges', () => {
   it('two devices generating the same month offline converge on one charge', async () => {
     const p = withLease('2026-01-01');
     await generateRentCharges(ctx, p, pakistanDate('2026-01-05'));
-    await generateRentCharges({ ...ctx, uid: 'uid-2' }, p, pakistanDate('2026-01-05'));
+    await generateRentCharges({ ...ctx }, p, pakistanDate('2026-01-05'));
     expect(chargeIds()).toEqual(['l1_2026-01']);
   });
 
@@ -56,7 +56,7 @@ describe('generateRentCharges', () => {
     await overwriteChargeAmount(ctx, 'l1_2026-01', money(25000));
     fake.docs.set(`${base}/charges/l1_2026-01`, { ...fake.docs.get(`${base}/charges/l1_2026-01`), deleted: true });
 
-    await generateRentCharges({ ...ctx, uid: 'uid-2' }, p, pakistanDate('2026-01-05'));
+    await generateRentCharges({ ...ctx }, p, pakistanDate('2026-01-05'));
 
     expect(fake.docs.get(`${base}/charges/l1_2026-01`)).toMatchObject({ amountOverride: 25000, deleted: true, proposedAmount: 30000 });
   });

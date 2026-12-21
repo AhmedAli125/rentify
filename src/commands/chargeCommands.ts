@@ -16,14 +16,14 @@ export class ChargeError extends Error {
 
 const BATCH_LIMIT = 400; // Firestore caps a batch at 500 writes
 
-const charges = (ctx: CommandContext) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/charges`);
+const charges = (ctx: Pick<CommandContext, 'portfolioId'>) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/charges`);
 
 /**
  * Writes every rent charge due as of `today` that the portfolio lacks. Idempotent: ids are
  * `{leaseId}_{YYYY-MM}`, and the write merges, so a device that generated late (offline) can never
  * erase a typed amount or a soft-delete another device recorded. Returns how many were written.
  */
-export async function generateRentCharges(ctx: CommandContext, portfolio: Portfolio, today: PakistanDate): Promise<number> {
+export async function generateRentCharges(ctx: Pick<CommandContext, 'portfolioId'>, portfolio: Portfolio, today: PakistanDate): Promise<number> {
   const due = missingCharges(portfolio, today);
   for (let i = 0; i < due.length; i += BATCH_LIMIT) {
     const batch = writeBatch(getFirestore());
