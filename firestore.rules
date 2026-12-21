@@ -105,7 +105,29 @@ service cloud.firestore {
       // Everything under a portfolio: one membership check at the portfolio document.
       // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
       match /{subcollection}/{docId=**} {
-        allow read, write: if subcollection != 'invites' && isMember(portfolioId);
+        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && isMember(portfolioId);
+      }
+
+      // Charges (ticket 05): the id is the deterministic `{leaseId}_{YYYY-MM}` (ADR-0002), so a
+      // client cannot mint a second charge for the same lease and month. Never hard-deleted.
+      match /charges/{chargeId} {
+        function validCharge() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'month', 'kind', 'proposedAmount', 'amountOverride', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'month', 'kind', 'proposedAmount'])
+            && d.kind == 'rent'
+            && d.leaseId is string && d.month is string
+            && chargeId == d.leaseId + '_' + d.month
+            && d.proposedAmount is int
+            && (!('amountOverride' in d) || (d.amountOverride is int && d.amountOverride >= 0))
+            && (!('deleted' in d) || d.deleted is bool);
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId) && validCharge();
+        allow update: if isMember(portfolioId) && validCharge()
+          && request.resource.data.leaseId == resource.data.leaseId
+          && request.resource.data.month == resource.data.month;
+        allow delete: if false;
       }
     }
   }

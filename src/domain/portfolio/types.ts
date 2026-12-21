@@ -30,11 +30,27 @@ export type Lease = {
   deleted: boolean;
 };
 
+// A month, 'YYYY-MM'.
+export type Month = string;
+
+// A rent charge, id `{leaseId}_{YYYY-MM}` (ADR-0002). `proposedAmount` is what the schedule derived
+// (prorated for a mid-month start); `amount` is what stands: the landlord's typed figure if any.
+export type Charge = {
+  id: string;
+  leaseId: string;
+  month: Month;
+  kind: 'rent';
+  proposedAmount: Money;
+  amount: Money;
+  deleted: boolean;
+};
+
 export type Portfolio = {
   properties: Property[];
   units: Unit[];
   tenants: Tenant[];
   leases: Lease[];
+  charges: Charge[];
 };
 
-export const emptyPortfolio: Portfolio = { properties: [], units: [], tenants: [], leases: [] };
+export const emptyPortfolio: Portfolio = { properties: [], units: [], tenants: [], leases: [], charges: [] };

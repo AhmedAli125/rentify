@@ -16,7 +16,7 @@ function Rentals({ uid, portfolioId }: { uid: string; portfolioId: string }) {
   const [adding, setAdding] = useState(false);
   const today = clock.today();
   return (
-    <PortfolioProvider portfolioId={portfolioId}>
+    <PortfolioProvider portfolioId={portfolioId} clock={clock}>
       {adding ? (
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
       ) : (

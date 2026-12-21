@@ -131,3 +131,59 @@ describe('rental collections (ticket 04)', () => {
     await assertFails(getDocs(collection(db, 'portfolios/pB/leases')));
   });
 });
+
+describe('charges (ticket 05)', () => {
+  beforeEach(seed);
+  const charge = { leaseId: 'l1', month: '2026-01', kind: 'rent', proposedAmount: 30000 };
+  const path = 'portfolios/pA/charges/l1_2026-01';
+
+  it('a member creates a charge under its deterministic id and reads it', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, path), charge));
+    await assertSucceeds(getDoc(doc(db, path)));
+  });
+
+  it('refuses a charge whose id is not {leaseId}_{YYYY-MM}', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pA/charges/random'), charge));
+    await assertFails(setDoc(doc(db, 'portfolios/pA/charges/l1_2026-02'), charge));
+  });
+
+  it('refuses malformed charges: unknown fields, fractions, wrong kind, negative override', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, path), { ...charge, extra: 1 }));
+    await assertFails(setDoc(doc(db, path), { ...charge, proposedAmount: 10.5 }));
+    await assertFails(setDoc(doc(db, path), { ...charge, kind: 'repair' }));
+    await assertFails(setDoc(doc(db, path), { ...charge, amountOverride: -1 }));
+  });
+
+  it('a second device regenerating the same month with merge converges and keeps a typed amount', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, path), charge, { merge: true }));
+    await assertSucceeds(updateDoc(doc(db, path), { amountOverride: 25000 }));
+    await assertSucceeds(setDoc(doc(db, path), charge, { merge: true }));
+    const snap = await getDoc(doc(db, path));
+    expect(snap.data()).toMatchObject({ amountOverride: 25000, proposedAmount: 30000 });
+  });
+
+  it('allows a typed amount and a soft-delete, but not moving the charge to another lease or month', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await setDoc(doc(db, path), charge);
+    await assertSucceeds(updateDoc(doc(db, path), { amountOverride: 0 }));
+    await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
+    await assertFails(updateDoc(doc(db, path), { month: '2026-02' }));
+  });
+
+  it('is never hard-deleted', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await setDoc(doc(db, path), charge);
+    await assertFails(deleteDoc(doc(db, path)));
+  });
+
+  it("a landlord cannot write or read another portfolio's charges; signed-out reads nothing", async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pB/charges/l1_2026-01'), charge));
+    await assertFails(getDocs(collection(db, 'portfolios/pB/charges')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+  });
+});

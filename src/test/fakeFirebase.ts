@@ -67,6 +67,10 @@ export function createFakeFirebase() {
   });
   const emitChanges = () => snapshotListeners.forEach((l) => l.cb(snapshotOf(l.prefix)));
 
+  // set with {merge: true} keeps fields the write does not mention, as Firestore does.
+  const writeDoc = (path: string, data: Record<string, any>, opts?: { merge?: boolean }) =>
+    docs.set(path, opts?.merge ? { ...(docs.get(path) ?? {}), ...data } : data);
+
   const matchesWhere = (data: any, w: any) => w.op === 'array-contains' && (data[w.field] ?? []).includes(w.value);
   const firestore = {
     getFirestore: () => ({}),
@@ -92,14 +96,14 @@ export function createFakeFirebase() {
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },
-    setDoc: async (ref: { path: string }, data: Record<string, any>) => { docs.set(ref.path, data); emitChanges(); },
+    setDoc: async (ref: { path: string }, data: Record<string, any>, opts?: { merge?: boolean }) => { writeDoc(ref.path, data, opts); emitChanges(); },
     getDoc: async (ref: { path: string }) => ({ exists: () => docs.has(ref.path), data: () => docs.get(ref.path) }),
     deleteDoc: async (ref: { path: string }) => { docs.delete(ref.path); emitChanges(); },
     updateDoc: async (ref: { path: string }, patch: Record<string, any>) => { applyUpdate(ref.path, patch); emitChanges(); },
     writeBatch: () => {
       const ops: Array<() => void> = [];
       const batch = {
-        set: (ref: { path: string }, data: Record<string, any>) => { ops.push(() => { docs.set(ref.path, data); }); return batch; },
+        set: (ref: { path: string }, data: Record<string, any>, opts?: { merge?: boolean }) => { ops.push(() => writeDoc(ref.path, data, opts)); return batch; },
         update: (ref: { path: string }, patch: Record<string, any>) => { ops.push(() => applyUpdate(ref.path, patch)); return batch; },
         delete: (ref: { path: string }) => { ops.push(() => { docs.delete(ref.path); }); return batch; },
         commit: async () => { calls.push('commit'); ops.forEach((o) => o()); emitChanges(); },

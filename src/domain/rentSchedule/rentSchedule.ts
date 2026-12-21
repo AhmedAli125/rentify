@@ -1,0 +1,56 @@
+// Rent schedule (ADR-0002): a month's rent charge is fully determined by the lease's rent periods
+// and the calendar month. Pure: the date comes in as an argument.
+import type { PakistanDate } from '../../platform/clock';
+import { prorate, type Money } from '../money';
+import type { Lease, Month, Portfolio } from '../portfolio';
+
+export type ExpectedCharge = { id: string; leaseId: string; month: Month; proposedAmount: Money };
+
+export const chargeId = (leaseId: string, month: Month) => `${leaseId}_${month}`;
+
+const monthOf = (date: string): Month => date.slice(0, 7);
+
+function nextMonth(month: Month): Month {
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+function daysInMonth(month: Month): number {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate(); // day 0 of the next month; pure calendar arithmetic
+}
+
+// The rent period in effect for a month: the latest one whose month has begun.
+function rentFor(lease: Lease, month: Month): Money {
+  const started = lease.rentPeriods.filter((p) => p.effectiveFrom <= month);
+  return (started.length ? started[started.length - 1] : lease.rentPeriods[0]).amount;
+}
+
+/** One charge per month from the lease's start month through `through` (or the month it ended). */
+export function expectedCharges(lease: Lease, through: Month): ExpectedCharge[] {
+  const first = monthOf(lease.startDate);
+  const last = lease.endDate && monthOf(lease.endDate) < through ? monthOf(lease.endDate) : through;
+  const out: ExpectedCharge[] = [];
+  for (let month = first; month <= last; month = nextMonth(month)) {
+    let amount = rentFor(lease, month);
+    const startDay = Number(lease.startDate.slice(8, 10));
+    if (month === first && startDay > 1) {
+      const days = daysInMonth(month);
+      amount = prorate(amount, days - startDay + 1, days);
+    }
+    out.push({ id: chargeId(lease.id, month), leaseId: lease.id, month, proposedAmount: amount });
+  }
+  return out;
+}
+
+/** Charges due as of `today` that the portfolio does not hold yet (soft-deleted ones count as held). */
+export function missingCharges(
+  portfolio: Pick<Portfolio, 'leases'> & { charges: Array<{ id: string }> },
+  today: PakistanDate,
+): ExpectedCharge[] {
+  const held = new Set(portfolio.charges.map((c) => c.id));
+  return portfolio.leases
+    .filter((l) => !l.deleted)
+    .flatMap((l) => expectedCharges(l, monthOf(today)))
+    .filter((c) => !held.has(c.id));
+}
