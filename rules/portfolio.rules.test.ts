@@ -278,6 +278,16 @@ describe('leases (ticket 14)', () => {
     await assertFails(updateDoc(doc(db, path), { expectedPayDayOverride: '5' }));
   });
 
+  it('advance refundability (ticket 12): a boolean flag only, on create and update', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/leases/l2'), { ...lease, advanceAgreed: 60000, advanceNonRefundable: true }));
+    await assertFails(setDoc(doc(db, 'portfolios/pA/leases/l3'), { ...lease, advanceAgreed: 60000, advanceNonRefundable: 'yes' }));
+    await seedLease();
+    await assertSucceeds(updateDoc(doc(db, path), { advanceNonRefundable: true }));
+    await assertSucceeds(updateDoc(doc(db, path), { advanceNonRefundable: false }));
+    await assertFails(updateDoc(doc(db, path), { advanceNonRefundable: 1 }));
+  });
+
   it('refuses hard delete and access from another portfolio', async () => {
     await seedLease();
     await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), path)));
