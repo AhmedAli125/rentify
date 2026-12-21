@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test double for native modules */
 // In-memory stand-in for the React Native Firebase native modules (the system boundary).
 // Only what auth tests need. Used via jest.mock factories in each test file.
 export type FakeUser = { uid: string; email: string };

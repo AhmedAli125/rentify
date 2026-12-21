@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- test double for native modules */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { __fake } from '../test/fakeFirebase';
@@ -33,7 +34,7 @@ describe('SignInScreen', () => {
     await fill('a@example.com', 'nope');
     await fireEvent.press(screen.getByRole('button', { name: strings.signIn }));
 
-    await waitFor(() => expect(screen.getByText(strings.errors['invalid-credentials'])).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(strings.error('invalid-credentials'))).toBeTruthy());
   });
 
   it('switches to registration and creates an account', async () => {
@@ -51,6 +52,6 @@ describe('SignInScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: strings.signIn }));
 
-    expect(screen.getByText(strings.errors['invalid-email'])).toBeTruthy();
+    expect(screen.getByText(strings.error('invalid-email'))).toBeTruthy();
   });
 });

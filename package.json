@@ -9,7 +9,8 @@
     "prebuild": "expo prebuild --platform android",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "test:rules": "firebase emulators:exec --only firestore --project rentify-rules-test \"jest --config jest.rules.config.js\""
+    "test:rules": "firebase emulators:exec --only firestore --project rentify-rules-test \"jest --config jest.rules.config.js\"",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@react-native-firebase/app": "26.4.2",
@@ -23,17 +24,20 @@
     "react-native": "0.88.2"
   },
   "devDependencies": {
+    "@eslint/js": "^9",
     "@firebase/rules-unit-testing": "^5",
     "@react-native/jest-preset": "0.88.2",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "19.3.4",
+    "eslint": "^9",
     "firebase": "^11",
     "firebase-tools": "^14",
     "jest": "^30.5.2",
     "jest-expo": "^58.0.17",
     "react-test-renderer": "19.3.0",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

@@ -47,7 +47,7 @@ export function SignInScreen() {
         onChangeText={setPassword}
         style={styles.input}
       />
-      {error && <Text style={styles.error}>{strings.errors[error]}</Text>}
+      {error && <Text style={styles.error}>{strings.error(error)}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={submit} style={styles.button}>
         <Text style={styles.buttonText}>{busy ? strings.working : label}</Text>
       </Pressable>

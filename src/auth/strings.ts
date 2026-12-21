@@ -1,25 +1,21 @@
-// Externalised strings for the auth flow. Plain keyed object so ticket 02's localisation
-// layer can lift it in unchanged (swap the export for a lookup). No literals in components.
+// Auth strings resolved through the i18n catalog (src/i18n/locales). Getters so the active
+// locale is read at render time.
+import { t } from '../i18n';
+import type { AuthErrorCode } from './authCommands';
+
 export const strings = {
-  appName: 'Rentify',
-  emailLabel: 'Email',
-  passwordLabel: 'Password',
-  signIn: 'Sign in',
-  register: 'Create account',
-  switchToRegister: 'New here? Create an account',
-  switchToSignIn: 'Already have an account? Sign in',
-  working: 'Please wait...',
-  signOut: 'Sign out',
-  loadingPortfolio: 'Opening your portfolio...',
-  portfolioError: 'Could not open your portfolio. Check your connection and try again.',
-  retry: 'Retry',
-  landed: 'Your portfolio is ready. Nothing here yet.',
-  errors: {
-    'invalid-credentials': 'Email or password is incorrect.',
-    'email-in-use': 'An account with this email already exists.',
-    'weak-password': 'Password must be at least 6 characters.',
-    'invalid-email': 'Enter a valid email address.',
-    network: 'No connection. Sign in needs the internet.',
-    unknown: 'Something went wrong. Try again.',
-  },
-} as const;
+  get appName() { return t('app.title'); },
+  get emailLabel() { return t('auth.email'); },
+  get passwordLabel() { return t('auth.password'); },
+  get signIn() { return t('auth.signIn'); },
+  get register() { return t('auth.register'); },
+  get switchToRegister() { return t('auth.switchToRegister'); },
+  get switchToSignIn() { return t('auth.switchToSignIn'); },
+  get working() { return t('auth.working'); },
+  get signOut() { return t('auth.signOut'); },
+  get loadingPortfolio() { return t('auth.loadingPortfolio'); },
+  get portfolioError() { return t('auth.portfolioError'); },
+  get retry() { return t('auth.retry'); },
+  get landed() { return t('auth.landed'); },
+  error: (code: AuthErrorCode) => t(`auth.error.${code}`),
+};

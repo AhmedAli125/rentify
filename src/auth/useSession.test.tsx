@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports -- test double for native modules */
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { __fake } from '../test/fakeFirebase';

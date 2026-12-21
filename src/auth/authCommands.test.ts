@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- test double for native modules */
 
 import { __fake } from '../test/fakeFirebase';
 const fake = __fake();
