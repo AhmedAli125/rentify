@@ -9,3 +9,12 @@ yarn-error.log*
 # Environment
 .env
 .env.local
+
+# Expo
+.expo/
+dist/
+web-build/
+
+# Generated native project (Continuous Native Generation): recreate with `yarn prebuild`
+/android/
+/ios/
