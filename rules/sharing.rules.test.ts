@@ -1,10 +1,8 @@
 import {
   assertFails,
   assertSucceeds,
-  initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { readFileSync } from 'fs';
 import {
   arrayRemove,
   arrayUnion,
@@ -16,20 +14,17 @@ import {
   getDocs,
   query,
   setDoc,
-  setLogLevel,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 
-setLogLevel('error');
+import { rulesEnv } from './testEnv';
+
 let env: RulesTestEnvironment;
 
 beforeAll(async () => {
-  env = await initializeTestEnvironment({
-    projectId: 'rentify-sharing-rules-test',
-    firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
-  });
+  env = await rulesEnv('sharing');
 });
 afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());

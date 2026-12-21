@@ -102,10 +102,23 @@ service cloud.firestore {
       // No hard delete in v1.
       allow delete: if false;
 
-      // Everything under a portfolio: one membership check at the portfolio document.
-      // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
-      match /{subcollection}/{docId=**} {
-        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && subcollection != 'leases' && subcollection != 'activity' && subcollection != 'settlements' && isMember(portfolioId);
+      // Everything under a portfolio hangs off one membership check at the portfolio document. Only the
+      // collections the app uses have rules; any other path is denied (default deny), so nothing can
+      // hide in an unaudited collection.
+      //
+      // Places and people (ticket 04). Properties and units may be hard-deleted in v1 because the
+      // command refuses it when the place has history or a live lease (SPEC: History and deletion); a
+      // rule cannot see "has any lease ever referenced this unit" (no queries or loops in rules), so
+      // that invariant is command-side only. Tenants are never hard-deleted: leases reference them.
+      match /properties/{docId} {
+        allow read, create, update, delete: if isMember(portfolioId);
+      }
+      match /units/{docId} {
+        allow read, create, update, delete: if isMember(portfolioId);
+      }
+      match /tenants/{docId} {
+        allow read, create, update: if isMember(portfolioId);
+        allow delete: if false;
       }
 
       // Activity (ticket 18): the accountability trail. Any member reads all of it; a record is only
@@ -137,8 +150,15 @@ service cloud.firestore {
             && d.deductions is list && d.deductionChargeIds is list
             && d.nonRefundable is bool;
         }
+        // A settlement needs an ended lease that exists and is not soft-deleted. "Ended" here is "has an
+        // end date": rules cannot see today's Karachi date, so whether that date has passed stays a
+        // command-side check (SettlementError 'lease-running').
+        function leaseEnded() {
+          let l = get(/databases/$(database)/documents/portfolios/$(portfolioId)/leases/$(leaseId)).data;
+          return l.endDate is string && l.get('deleted', false) != true;
+        }
         allow read: if isMember(portfolioId);
-        allow create: if isMember(portfolioId) && validSettlement();
+        allow create: if isMember(portfolioId) && validSettlement() && leaseEnded();
         allow update, delete: if false;
       }
 
@@ -154,9 +174,30 @@ service cloud.firestore {
           return !('endDate' in request.resource.data) || request.resource.data.endDate == null
             || (request.resource.data.endDate is string && request.resource.data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
         }
+        // Ticket 19: the shape the add-rental command writes. A lease binds one tenant to one or more
+        // units. Only the first and last rent periods are type-checked (rules cannot loop); updates
+        // may only append, so every later period is checked as it is added.
+        function validLease() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['tenantId', 'unitIds', 'startDate', 'endDate', 'rentPeriods', 'advanceAgreed', 'advanceNonRefundable', 'expectedPayDayOverride', 'deleted'])
+            && d.keys().hasAll(['tenantId', 'unitIds', 'startDate', 'rentPeriods'])
+            && d.tenantId is string
+            && d.unitIds is list && d.unitIds.size() > 0 && d.unitIds[0] is string
+            && d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && d.rentPeriods is list && d.rentPeriods.size() > 0
+            && d.rentPeriods[0].amount is int && d.rentPeriods[0].amount > 0
+            && d.rentPeriods[d.rentPeriods.size() - 1].amount is int && d.rentPeriods[d.rentPeriods.size() - 1].amount > 0
+            && d.rentPeriods[d.rentPeriods.size() - 1].effectiveFrom is string
+            && (!('advanceAgreed' in d) || (d.advanceAgreed is int && d.advanceAgreed >= 0))
+            && (!('deleted' in d) || d.deleted is bool);
+        }
         allow read: if isMember(portfolioId);
-        allow create: if isMember(portfolioId) && validAdvanceFlag();
-        allow update: if isMember(portfolioId) && validAdvanceFlag() && validEndDate()
+        // A second active lease on a unit is not expressible here: it needs a query over other leases
+        // (none in rules) and today's Karachi date. Refused command-side (RentalError); see ticket 19.
+        allow create: if isMember(portfolioId) && validLease() && validAdvanceFlag() && validEndDate();
+        // Tenant, units, start date and the agreed advance are the lease's identity: never rewritten.
+        allow update: if isMember(portfolioId) && validLease() && validAdvanceFlag() && validEndDate()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rentPeriods', 'endDate', 'expectedPayDayOverride', 'advanceNonRefundable', 'deleted'])
           && request.resource.data.rentPeriods.size() >= resource.data.rentPeriods.size()
           && request.resource.data.rentPeriods[0:resource.data.rentPeriods.size()] == resource.data.rentPeriods
           // Expected Pay Day override (ticket 08): null, or a day of the rent window.
