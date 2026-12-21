@@ -105,7 +105,7 @@ service cloud.firestore {
       // Everything under a portfolio: one membership check at the portfolio document.
       // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
       match /{subcollection}/{docId=**} {
-        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && isMember(portfolioId);
+        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && isMember(portfolioId);
       }
 
       // Charges (ticket 05): the id is the deterministic `{leaseId}_{YYYY-MM}` (ADR-0002), so a
@@ -127,6 +127,32 @@ service cloud.firestore {
         allow update: if isMember(portfolioId) && validCharge()
           && request.resource.data.leaseId == resource.data.leaseId
           && request.resource.data.month == resource.data.month;
+        allow delete: if false;
+      }
+
+      // Payments (ticket 06): recorded in the signer's own name, then immutable except for the
+      // soft-delete flag. Never hard-deleted. The advance is a target of its own, never a charge.
+      match /payments/{paymentId} {
+        function validPayment() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leaseId', 'target', 'chargeId', 'amount', 'method', 'dateReceived', 'note', 'recordedBy', 'recordedAt', 'deleted'])
+            && d.keys().hasAll(['leaseId', 'target', 'amount', 'method', 'dateReceived', 'recordedBy', 'recordedAt'])
+            && d.leaseId is string
+            && ((d.target == 'charge' && d.chargeId is string && d.chargeId.matches(d.leaseId + '_.*'))
+                || (d.target == 'advance' && !('chargeId' in d)))
+            && d.amount is int && d.amount > 0
+            && d.method in ['cash', 'bank-transfer', 'jazzcash', 'easypaisa', 'cheque']
+            && d.dateReceived is string && d.dateReceived.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && (!('note' in d) || d.note is string)
+            && d.recordedBy == request.auth.uid
+            && d.recordedAt == request.time
+            && (!('deleted' in d) || d.deleted is bool);
+        }
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId) && validPayment();
+        allow update: if isMember(portfolioId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
+          && request.resource.data.deleted is bool;
         allow delete: if false;
       }
     }
