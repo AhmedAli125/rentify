@@ -24,6 +24,18 @@ export function activeLeaseOnUnit(portfolio: Portfolio, unitId: string, asOf: Pa
   return portfolio.leases.find((l) => isRunning(l, asOf) && l.unitIds.includes(unitId));
 }
 
+/**
+ * Another live lease that held one of this lease's units on any day this one did. Used to refuse
+ * bringing a deleted lease back over a tenancy that has since taken its place (SPEC: second active
+ * lease). Ends are inclusive, as in `isRunning`.
+ */
+export function overlappingLease(portfolio: Portfolio, lease: Lease): Lease | undefined {
+  const last = (l: Lease) => l.endDate ?? '9999-12-31';
+  return portfolio.leases.find(
+    (o) => o.id !== lease.id && !o.deleted && o.unitIds.some((u) => lease.unitIds.includes(u)) && o.startDate <= last(lease) && lease.startDate <= last(o),
+  );
+}
+
 /** Every live lease the tenant has had, newest first: the same tenant record outlives its leases. */
 export function tenantLeases(portfolio: Portfolio, tenantId: string): Lease[] {
   return portfolio.leases

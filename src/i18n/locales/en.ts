@@ -72,8 +72,6 @@ export const en = {
   'rentals.error.date-invalid': 'Enter a real start date as YYYY-MM-DD.',
   'rentals.error.amount-invalid': 'Amounts must be whole numbers of rupees.',
   'rentals.error.unknown': 'Could not save. Try again.',
-  'scaffold.todayLabel': 'Today in Pakistan',
-  'scaffold.rentLabel': 'Sample monthly rent',
   'advance.title': 'Advance',
   'advance.agreed': 'Agreed: {amount}',
   'advance.received': 'Received: {amount}',

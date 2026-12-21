@@ -68,7 +68,7 @@ export function AddRentalScreen({ ctx, today, onDone }: { ctx: CommandContext; t
   async function addNewUnit(propertyId: string) {
     setError(null);
     try {
-      await addUnit(ctx, portfolio, { propertyId, name: newUnitName });
+      await addUnit(ctx, { propertyId, name: newUnitName });
       setNewUnitName('');
     } catch (e) {
       fail(e);

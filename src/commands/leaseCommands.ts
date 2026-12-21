@@ -1,13 +1,13 @@
 // Lease commands (ADR-0004). Rent is a series of periods: raising it appends one, never edits one,
 // and nothing here runs on its own (no automatic escalation). Renewal moves the end date of the same
 // lease so the ledger stays continuous.
-import { arrayUnion, collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
+import { arrayUnion, doc, getFirestore, writeBatch } from '@react-native-firebase/firestore';
 
 import { planEnd } from '../domain/leaseEnd';
 import type { Money } from '../domain/money';
 import { isRunning, type Lease, type Month, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
-import type { CommandContext } from './rentalCommands';
+import { col, logActivity, type CommandContext } from './shared';
 
 export type LeaseErrorCode = 'rent-required' | 'before-lease-start' | 'not-after-latest-period' | 'no-end-date' | 'end-not-later' | 'day-outside-window'
   | 'lease-not-found' | 'end-before-start' | 'end-not-earlier' | 'already-ended';
@@ -18,7 +18,6 @@ export class LeaseError extends Error {
   }
 }
 
-const col = (ctx: CommandContext, name: string) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/${name}`);
 
 /**
  * Adds a rent period effective from a month. Charges already generated keep their amounts (a charge
@@ -33,9 +32,7 @@ export async function raiseRent(ctx: CommandContext, lease: Lease, input: { effe
 
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), lease.id), { rentPeriods: arrayUnion({ effectiveFrom: input.effectiveFrom, amount: input.amount }) });
-  batch.set(doc(col(ctx, 'activity')), {
-    type: 'rentRaised', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, effectiveFrom: input.effectiveFrom, amount: input.amount,
-  });
+  logActivity(batch, ctx, { type: 'rentRaised', leaseId: lease.id, effectiveFrom: input.effectiveFrom, amount: input.amount });
   await batch.commit();
 }
 
@@ -46,7 +43,7 @@ export async function extendLease(ctx: CommandContext, lease: Lease, endDate: Pa
 
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), lease.id), { endDate });
-  batch.set(doc(col(ctx, 'activity')), { type: 'leaseExtended', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, endDate });
+  logActivity(batch, ctx, { type: 'leaseExtended', leaseId: lease.id, endDate });
   await batch.commit();
 }
 
@@ -59,7 +56,7 @@ export async function setExpectedPayDayOverride(ctx: CommandContext, lease: Leas
 
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), lease.id), { expectedPayDayOverride: day });
-  batch.set(doc(col(ctx, 'activity')), { type: 'expectedPayDaySet', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, day });
+  logActivity(batch, ctx, { type: 'expectedPayDaySet', leaseId: lease.id, day });
   await batch.commit();
 }
 
@@ -82,7 +79,7 @@ export async function endLease(ctx: CommandContext, portfolio: Portfolio, leaseI
   batch.update(doc(col(ctx, 'leases'), leaseId), { endDate });
   if (plan.finalCharge) batch.update(doc(col(ctx, 'charges'), plan.finalCharge.id), { proposedAmount: plan.finalCharge.proposedAmount });
   for (const id of plan.withdrawn) batch.update(doc(col(ctx, 'charges'), id), { deleted: true });
-  batch.set(doc(col(ctx, 'activity')), { type: 'leaseEnded', by: ctx.uid, at: serverTimestamp(), leaseId, endDate });
+  logActivity(batch, ctx, { type: 'leaseEnded', leaseId, endDate });
   await batch.commit();
   return { arrears: plan.arrears };
 }

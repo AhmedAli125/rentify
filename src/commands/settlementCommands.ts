@@ -1,13 +1,13 @@
 // Settlement command (ADR-0004): the deliberate step after a lease has ended. One batched write that
 // turns each deduction into a charge, draws the advance down against everything owed through the same
 // Advance Adjustment mechanism used mid-lease, and freezes the reckoning at /settlements/{leaseId}.
-import { collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
+import { doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 
 import { deriveLedger } from '../domain/ledger';
 import { isRunning, type Portfolio } from '../domain/portfolio';
 import { allocateDrawdown, deriveSettlement, type Deduction, type SettlementView } from '../domain/settlement';
 import type { PakistanDate } from '../platform/clock';
-import type { CommandContext } from './rentalCommands';
+import { col, logActivity, type CommandContext } from './shared';
 
 export type SettlementErrorCode = 'lease-not-found' | 'lease-running' | 'already-settled' | 'deduction-invalid';
 
@@ -19,7 +19,6 @@ export class SettlementError extends Error {
 
 export type SettlementInput = { leaseId: string; deductions: Deduction[] };
 
-const col = (ctx: CommandContext, name: string) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/${name}`);
 
 /**
  * Settles an ended lease. Refuses only the impossible: no such lease, a lease still running (the
@@ -57,7 +56,7 @@ export async function settleLease(ctx: CommandContext, portfolio: Portfolio, inp
     owed: view.owed, appliedFromAdvance: view.appliedFromAdvance, net: view.net, refund: view.refund, forfeited: view.forfeited,
     tenantOwes: view.tenantOwes, nonRefundable: view.nonRefundable,
   });
-  batch.set(doc(col(ctx, 'activity')), { type: 'leaseSettled', by: ctx.uid, at: serverTimestamp(), leaseId: lease.id, amount: view.refund });
+  logActivity(batch, ctx, { type: 'leaseSettled', leaseId: lease.id, amount: view.refund });
   await batch.commit();
   return view;
 }
