@@ -4,13 +4,13 @@
 import { deriveLedger } from '../ledger';
 import { expectedCharges } from '../rentSchedule';
 import type { Money } from '../money';
-import type { Charge, Lease, Portfolio } from '../portfolio';
+import { monthOf, type Charge, type Lease, type Portfolio } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 
 export type EndPlan = {
-  /** New proposal for the move-out month's rent charge, if that charge exists. A typed amount still wins. */
+  /** New proposal for the final month's rent charge, if that charge exists. A typed amount still wins. */
   finalCharge: { id: string; proposedAmount: Money } | null;
-  /** Rent charges for months after the move-out month, to be soft-deleted. */
+  /** Rent charges for months after the final month, to be soft-deleted. */
   withdrawn: string[];
   /** Still unpaid after ending: the figure the landlord is warned about, and that settlement picks up. */
   arrears: Money;
@@ -18,7 +18,7 @@ export type EndPlan = {
 
 export function planEnd(portfolio: Portfolio, lease: Lease, endDate: PakistanDate, today: PakistanDate): EndPlan {
   const ended: Lease = { ...lease, endDate };
-  const endMonth = endDate.slice(0, 7);
+  const endMonth = monthOf(endDate);
   const held = new Map(portfolio.charges.map((c) => [c.id, c]));
 
   const proposal = expectedCharges(ended, endMonth).find((c) => c.month === endMonth);
@@ -38,7 +38,7 @@ export function planEnd(portfolio: Portfolio, lease: Lease, endDate: PakistanDat
       const typed = c.amount !== c.proposedAmount;
       return { ...c, proposedAmount: finalCharge.proposedAmount, amount: typed ? c.amount : finalCharge.proposedAmount };
     });
-  // Judged as of the later of today and the move-out day: whatever the begun charges leave unpaid is owed.
+  // Judged as of the later of today and the last day of the lease: whatever the begun charges leave unpaid is owed.
   const owedFrom: PakistanDate = (today > endDate ? today : endDate) as PakistanDate;
   const ledger = deriveLedger(ended, after, portfolio.payments, owedFrom);
   return { finalCharge, withdrawn, arrears: ledger.remaining };

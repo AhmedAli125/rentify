@@ -1,12 +1,12 @@
 // Payment commands (ADR-0004): validate, one batched write, an activity record naming the actor.
 // Establishes the pattern later writes follow. Only impossible states are refused; anything that
 // legitimately happens (overpaying, a backdated payment) comes back as a warning after it is saved.
-import { collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
+import { doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 
 import type { Money } from '../domain/money';
 import { PAYMENT_METHODS, type PaymentMethod, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
-import type { CommandContext } from './rentalCommands';
+import { col, logActivity, type CommandContext } from './shared';
 
 export type PaymentErrorCode = 'amount-invalid' | 'lease-not-found' | 'charge-not-found' | 'method-invalid';
 
@@ -28,7 +28,6 @@ export type PaymentInput = {
   note: string;
 };
 
-const col = (ctx: Pick<CommandContext, 'portfolioId'>, name: string) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/${name}`);
 
 /** What the landlord should double-check. Pure; screens call it live, the command calls it on save. */
 export function paymentWarnings(portfolio: Portfolio, input: PaymentInput, today: PakistanDate): PaymentWarning[] {
@@ -76,9 +75,7 @@ export async function recordPayment(
     recordedAt: serverTimestamp(),
     deleted: false,
   });
-  batch.set(doc(col(ctx, 'activity')), {
-    type: 'paymentRecorded', by: ctx.uid, at: serverTimestamp(), paymentId: ref.id, leaseId: lease.id, amount: input.amount,
-  });
+  logActivity(batch, ctx, { type: 'paymentRecorded', paymentId: ref.id, leaseId: lease.id, amount: input.amount });
   await batch.commit();
   return { id: ref.id, warnings };
 }
@@ -87,6 +84,6 @@ export async function recordPayment(
 export async function deletePayment(ctx: CommandContext, paymentId: string): Promise<void> {
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'payments'), paymentId), { deleted: true });
-  batch.set(doc(col(ctx, 'activity')), { type: 'paymentDeleted', by: ctx.uid, at: serverTimestamp(), paymentId });
+  logActivity(batch, ctx, { type: 'paymentDeleted', paymentId });
   await batch.commit();
 }

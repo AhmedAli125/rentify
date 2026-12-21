@@ -9,6 +9,7 @@ export function createFakeFirebase() {
   let currentUser: FakeUser | null = null;
   let listeners: Array<(u: FakeUser | null) => void> = [];
   let terminated = false;
+  let pendingWrites = false;
   const calls: string[] = [];
   let autoId = 0;
   let snapshotListeners: Array<{ prefix: string; cb: (s: any) => void }> = [];
@@ -81,18 +82,18 @@ export function createFakeFirebase() {
     },
     where: (field: string, op: string, value: unknown) => ({ field, op, value }),
     query: (col: { path?: string; group?: string }, ...wheres: any[]) => ({ ...col, wheres }),
-    getDocs: async (q: { path?: string; group?: string; wheres: any[] }) => {
+    getDocs: async (q: { path?: string; group?: string; wheres?: any[] }) => {
       if (q.group) {
         const hits = [...docs.entries()]
           .filter(([p]) => p.split('/').slice(-2)[0] === q.group)
-          .filter(([, d]) => q.wheres.every((w) => w.op === '==' ? d[w.field] === w.value : matchesWhere(d, w)))
+          .filter(([, d]) => (q.wheres ?? []).every((w) => w.op === '==' ? d[w.field] === w.value : matchesWhere(d, w)))
           .map(([p, d]) => ({ id: p.split('/').pop()!, ref: { path: p, parent: { parent: { id: p.split('/')[1] } } }, data: () => d }));
         return { empty: hits.length === 0, docs: hits };
       }
       const base = q.path ?? '';
       const docsOut = [...docs.entries()]
         .filter(([p]) => p.startsWith(`${base}/`) && !p.slice(base.length + 1).includes('/'))
-        .filter(([, d]) => q.wheres.every((w) => matchesWhere(d, w)))
+        .filter(([, d]) => (q.wheres ?? []).every((w) => matchesWhere(d, w)))
         .map(([p, d]) => ({ id: p.split('/').pop()!, data: () => d }));
       return { empty: docsOut.length === 0, docs: docsOut };
     },
@@ -123,6 +124,8 @@ export function createFakeFirebase() {
       return () => { snapshotListeners = snapshotListeners.filter((l) => l !== entry); };
     },
     serverTimestamp: () => 'SERVER_TS',
+    // Resolves once the server has acknowledged every local write; offline with writes queued, never.
+    waitForPendingWrites: async () => { if (pendingWrites) await new Promise<void>(() => undefined); },
     terminate: async () => { calls.push('terminate'); terminated = true; },
     clearPersistence: async () => {
       if (!terminated) throw new Error('must terminate first');
@@ -134,8 +137,9 @@ export function createFakeFirebase() {
   return {
     auth, firestore, docs, calls,
     seedAccount: (email: string, password: string, uid: string) => accounts.set(email, { uid, password }),
+    setPendingWrites: (v: boolean) => { pendingWrites = v; },
     setOffline: (v: boolean) => { offline = v; emitChanges(); },
-    reset: () => { offline = true; snapshotListeners = []; autoId = 0; docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; listeners = []; },
+    reset: () => { offline = true; snapshotListeners = []; autoId = 0; docs.clear(); accounts.clear(); calls.length = 0; currentUser = null; terminated = false; pendingWrites = false; listeners = []; },
     restoreSession: (u: FakeUser) => { currentUser = u; },
   };
 }

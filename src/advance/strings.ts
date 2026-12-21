@@ -8,7 +8,7 @@ export const advanceStrings = {
   get noReceipts() { return t('advance.noReceipts'); },
   agreed: (amount: string) => t('advance.agreed', { amount }),
   received: (amount: string) => t('advance.received', { amount }),
-  outstanding: (amount: string) => t('advance.outstanding', { amount }),
+  toReceive: (amount: string) => t('advance.toReceive', { amount }),
   held: (amount: string) => t('advance.held', { amount }),
   adjusted: (amount: string) => t('advance.adjusted', { amount }),
   adjustment: (date: string, amount: string, month: string) => t('advance.adjustment', { date, amount, month }),

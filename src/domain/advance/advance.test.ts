@@ -16,7 +16,7 @@ const charge = (month: string, amount: number): Charge =>
 describe('deriveAdvance', () => {
   it('shows agreed and received separately when part-paid', () => {
     const v = deriveAdvance(lease(), [pay(60000)]);
-    expect([v.agreed, v.received, v.outstanding, v.held]).toEqual([90000, 60000, 30000, 60000]);
+    expect([v.agreed, v.received, v.toReceive, v.held]).toEqual([90000, 60000, 30000, 60000]);
   });
 
   it('is received in any number of instalments, with a running balance in date order', () => {
@@ -37,9 +37,9 @@ describe('deriveAdvance', () => {
     expect([v.received, v.receipts.length]).toEqual([20000, 1]);
   });
 
-  it('outstanding is never negative when more than agreed is received', () => {
+  it('toReceive is never negative when more than agreed is received', () => {
     const v = deriveAdvance(lease(), [pay(100000)]);
-    expect([v.received, v.outstanding]).toEqual([100000, 0]);
+    expect([v.received, v.toReceive]).toEqual([100000, 0]);
   });
 
   it('carries the non-refundable flag; absent means refundable', () => {

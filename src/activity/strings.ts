@@ -4,6 +4,7 @@ import { getLocale, t, type StringKey } from '../i18n';
 const KNOWN = new Set([
   'rentalAdded', 'unitAdded', 'paymentRecorded', 'paymentDeleted', 'chargeAmountSet', 'chargeDeleted',
   'advanceAdjusted', 'rentRaised', 'leaseExtended', 'leaseEnded', 'leaseSettled', 'unitRemoved', 'propertyRemoved', 'leaseDeleted', 'recordRestored',
+  'landlordInvited', 'inviteAccepted', 'inviteDeclined', 'inviteRevoked', 'landlordRemoved', 'landlordLeft', 'creatorTransferred',
 ]);
 
 export const activityStrings = {

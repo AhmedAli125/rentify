@@ -45,7 +45,7 @@ describe('the advance panel', () => {
 
     await receiveAdvance('60000');
     await waitFor(() => screen.getByText(s.received('Rs 60,000')));
-    expect(screen.getByText(s.outstanding('Rs 30,000'))).toBeTruthy();
+    expect(screen.getByText(s.toReceive('Rs 30,000'))).toBeTruthy();
     expect(screen.getByText(s.held('Rs 60,000'))).toBeTruthy();
 
     await receiveAdvance('30000');

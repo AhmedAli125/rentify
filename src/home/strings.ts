@@ -8,9 +8,12 @@ export const homeStrings = {
   get endedLease() { return t('home.endedLease'); },
   get vacant() { return t('home.vacant'); },
   get back() { return t('home.back'); },
+  get removePlace() { return t('home.removePlace'); },
+  get removeFailed() { return t('home.removeFailed'); },
+  get landlords() { return t('landlords.open'); },
   get rentals() { return t('home.rentals'); },
   collectedOfExpected: (collected: string, expected: string) => t('home.collectedOfExpected', { collected, expected }),
-  outstanding: (amount: string) => t('home.outstanding', { amount }),
+  remaining: (amount: string) => t('home.remaining', { amount }),
   expiresOn: (date: string) => t('home.expiresOn', { date }),
   state: (state: CollectionState) => t(`home.state.${state}`),
 };

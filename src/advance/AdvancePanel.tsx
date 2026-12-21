@@ -19,7 +19,7 @@ export function AdvancePanel({ lease, payments, onSetNonRefundable, onAdjust }: 
       <Text style={styles.title}>{s.title}</Text>
       <Text>{s.agreed(rupees(a.agreed))}</Text>
       <Text>{s.received(rupees(a.received))}</Text>
-      {a.outstanding > 0 && <Text>{s.outstanding(rupees(a.outstanding))}</Text>}
+      {a.toReceive > 0 && <Text>{s.toReceive(rupees(a.toReceive))}</Text>}
       {a.adjusted > 0 && <Text>{s.adjusted(rupees(a.adjusted))}</Text>}
       <Text>{s.held(rupees(a.held))}</Text>
       {a.nonRefundable && <Text style={styles.flag}>{s.nonRefundable}</Text>}

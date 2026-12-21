@@ -61,7 +61,7 @@ describe('addRental', () => {
     await addRental(ctx, emptyPortfolio, input());
     const first = readBack();
     const propertyId = first.properties[0].id;
-    await addUnit(ctx, first, { propertyId, name: 'Upper' });
+    await addUnit(ctx, { propertyId, name: 'Upper' });
     const second = readBack();
     const [u1, u2] = second.units.map((u) => u.id);
     // free the first unit by ending its lease, then rent both together
@@ -138,7 +138,7 @@ describe('addUnit', () => {
     await addRental(ctx, emptyPortfolio, input());
     const p = readBack();
 
-    await addUnit(ctx, p, { propertyId: p.properties[0].id, name: 'Upper' });
+    await addUnit(ctx, { propertyId: p.properties[0].id, name: 'Upper' });
 
     expect(readBack().units.map((u) => [u.name, u.implicit])).toEqual(expect.arrayContaining([['', true], ['Upper', false]]));
   });

@@ -14,7 +14,7 @@ import { type EndLeaseFormError, leaseStrings as s } from './strings';
 const KNOWN = { 'end-before-start': 1, 'end-not-earlier': 1, 'already-ended': 1, 'lease-not-found': 1 };
 const rupees = (amount: number) => format(money(amount), getLocale());
 
-/** Ending is one deliberate screen: the move-out day, the proposed last month, and a warning if money is owed. */
+/** Ending is one deliberate screen: the last day of the lease, the proposed last month, and a warning if money is owed. */
 export function EndLeaseScreen({ ctx, leaseId, today, onDone }: { ctx: CommandContext; leaseId: string; today: PakistanDate; onDone: () => void }) {
   const { portfolio } = usePortfolio();
   const [endDate, setEndDate] = useState<string>(today);

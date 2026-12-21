@@ -1,5 +1,5 @@
 import { add, money, subtract, type Money } from '../money';
-import type { Charge, ChargeKind, Lease, Payment, PaymentMethod } from '../portfolio';
+import { monthOf, type Charge, type ChargeKind, type Lease, type Payment, type PaymentMethod } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 
 // One line of the lease statement. `balance` is what is owed after this line (negative: credit).
@@ -15,7 +15,7 @@ export type Statement = { entries: StatementEntry[]; balance: Money };
 // before payments. The advance is its own balance and never appears here. Pure: same inputs as the
 // ledger derivation, same filters, so the closing balance equals the ledger's remaining minus credit.
 export function deriveStatement(lease: Lease, charges: Charge[], payments: Payment[], asOf: PakistanDate): Statement {
-  const month = asOf.slice(0, 7);
+  const month = monthOf(asOf);
   type Raw = { date: string; order: 0 | 1; entry: StatementEntry extends infer E ? (E extends unknown ? Omit<E, 'balance'> : never) : never; signed: Money };
   const raw: Raw[] = [
     ...charges

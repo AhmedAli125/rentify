@@ -6,7 +6,8 @@ jest.mock('@react-native-firebase/firestore', () => require('../test/fakeFirebas
 import { money } from '../domain/money';
 import { emptyPortfolio, type Portfolio } from '../domain/portfolio';
 import { pakistanDate } from '../platform/clock';
-import { deleteCharge, deleteLease, RestoreError, restoreRecord } from './restoreCommands';
+import { deleteCharge } from './chargeCommands';
+import { deleteLease, RestoreError, restoreRecord } from './restoreCommands';
 
 const ctx = { portfolioId: 'p1', uid: 'uid-1' };
 const base = 'portfolios/p1';
@@ -40,6 +41,24 @@ describe('restoreRecord', () => {
     expect(fake.docs.get(`${base}/${col}/${id}`)).toMatchObject({ deleted: false });
     expect(activity()).toEqual([expect.objectContaining({ type: 'recordRestored', by: 'uid-2', kind, recordId: id, at: 'SERVER_TS' })]);
     expect(fake.calls.filter((c) => c === 'commit')).toHaveLength(1);
+  });
+
+  it('refuses to restore a lease whose unit another lease now holds, and writes nothing', async () => {
+    const other = { ...lease(), id: 'l2' };
+    const p = portfolio({ leases: [lease(true), other] });
+
+    await expect(restoreRecord(ctx, p, { kind: 'lease', id: 'l1' })).rejects.toMatchObject({ code: 'unit-occupied' });
+    expect(fake.docs.get(`${base}/leases/l1`)).toMatchObject({ deleted: true });
+    expect(activity()).toEqual([]);
+  });
+
+  it('restores a lease whose tenancy ended before the other began', async () => {
+    const old = { ...lease(true), endDate: pakistanDate('2026-01-31') };
+    const next = { ...lease(), id: 'l2', startDate: pakistanDate('2026-02-01') };
+
+    await restoreRecord(ctx, portfolio({ leases: [old, next] }), { kind: 'lease', id: 'l1' });
+
+    expect(fake.docs.get(`${base}/leases/l1`)).toMatchObject({ deleted: false });
   });
 
   it('refuses a record that is not deleted, or does not exist', async () => {

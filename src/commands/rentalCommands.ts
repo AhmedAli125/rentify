@@ -1,9 +1,10 @@
 // Rental commands (ADR-0004): validate the invariants, one batched write, one activity record.
 // Screens call these; screens never call Firestore.
-import { collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
+import { doc, getFirestore, writeBatch } from '@react-native-firebase/firestore';
 
 import type { Money } from '../domain/money';
-import { activeLeaseOnUnit, type Portfolio } from '../domain/portfolio';
+import { col, logActivity, type CommandContext } from './shared';
+import { activeLeaseOnUnit, monthOf, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
 
 export type RentalErrorCode = 'address-required' | 'tenant-name-required' | 'rent-required' | 'no-units' | 'name-required' | 'unit-occupied' | 'tenant-not-found';
@@ -14,7 +15,7 @@ export class RentalError extends Error {
   }
 }
 
-export type CommandContext = { portfolioId: string; uid: string };
+export type { CommandContext } from './shared';
 
 export type AddRentalInput = {
   // A new property gets exactly one silent unit; an existing one is rented by picking its units.
@@ -27,7 +28,6 @@ export type AddRentalInput = {
   startDate: PakistanDate;
 };
 
-const col = (ctx: CommandContext, name: string) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/${name}`);
 
 /** Creates Property + Unit (if new), Tenant and Lease together. Returns the lease id. */
 export async function addRental(ctx: CommandContext, portfolio: Portfolio, input: AddRentalInput): Promise<string> {
@@ -70,23 +70,23 @@ export async function addRental(ctx: CommandContext, portfolio: Portfolio, input
     unitIds,
     startDate: input.startDate,
     endDate: null,
-    rentPeriods: [{ effectiveFrom: input.startDate.slice(0, 7), amount: input.rent }],
+    rentPeriods: [{ effectiveFrom: monthOf(input.startDate), amount: input.rent }],
     advanceAgreed: input.advanceAgreed,
     advanceNonRefundable: input.advanceNonRefundable === true,
     deleted: false,
   });
-  batch.set(doc(col(ctx, 'activity')), { type: 'rentalAdded', by: ctx.uid, at: serverTimestamp(), leaseId: leaseRef.id });
+  logActivity(batch, ctx, { type: 'rentalAdded', leaseId: leaseRef.id });
   await batch.commit();
   return leaseRef.id;
 }
 
 /** Adds a named unit to an existing property; the property's silent unit stays. */
-export async function addUnit(ctx: CommandContext, _portfolio: Portfolio, input: { propertyId: string; name: string }): Promise<string> {
+export async function addUnit(ctx: CommandContext, input: { propertyId: string; name: string }): Promise<string> {
   if (!input.name.trim()) throw new RentalError('name-required');
   const batch = writeBatch(getFirestore());
   const unit = doc(col(ctx, 'units'));
   batch.set(unit, { propertyId: input.propertyId, name: input.name.trim(), implicit: false });
-  batch.set(doc(col(ctx, 'activity')), { type: 'unitAdded', by: ctx.uid, at: serverTimestamp(), unitId: unit.id });
+  logActivity(batch, ctx, { type: 'unitAdded', unitId: unit.id });
   await batch.commit();
   return unit.id;
 }

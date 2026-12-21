@@ -1,19 +1,18 @@
 // Advance commands (ADR-0004). Receiving the advance is an ordinary payment (paymentCommands, target
 // 'advance'); this only records whether it is refundable, which changes no mechanics, only settlement.
-import { collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
+import { doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 
 import { deriveAdvance } from '../domain/advance';
 import type { Money } from '../domain/money';
 import type { Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
-import type { CommandContext } from './rentalCommands';
+import { col, logActivity, type CommandContext } from './shared';
 
-const col = (ctx: CommandContext, name: string) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/${name}`);
 
 export async function setAdvanceNonRefundable(ctx: CommandContext, leaseId: string, nonRefundable: boolean): Promise<void> {
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), leaseId), { advanceNonRefundable: nonRefundable });
-  batch.set(doc(col(ctx, 'activity')), { type: 'advanceRefundabilityChanged', by: ctx.uid, at: serverTimestamp(), leaseId, nonRefundable });
+  logActivity(batch, ctx, { type: 'advanceRefundabilityChanged', leaseId, nonRefundable });
   await batch.commit();
 }
 
@@ -63,9 +62,7 @@ export async function adjustFromAdvance(
     leaseId: lease.id, target: 'charge', source: 'advance', chargeId: input.chargeId, amount: input.amount,
     dateReceived: today, note: (input.note ?? '').trim(), recordedBy: ctx.uid, recordedAt: serverTimestamp(), deleted: false,
   });
-  batch.set(doc(col(ctx, 'activity')), {
-    type: 'advanceAdjusted', by: ctx.uid, at: serverTimestamp(), paymentId: ref.id, leaseId: lease.id, chargeId: input.chargeId, amount: input.amount,
-  });
+  logActivity(batch, ctx, { type: 'advanceAdjusted', paymentId: ref.id, leaseId: lease.id, chargeId: input.chargeId, amount: input.amount });
   await batch.commit();
   return { id: ref.id, warnings };
 }

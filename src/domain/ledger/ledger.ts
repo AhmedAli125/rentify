@@ -1,5 +1,5 @@
 import { add, money, subtract, type Money } from '../money';
-import type { Charge, Lease, Payment } from '../portfolio';
+import { monthOf, type Charge, type Lease, type Payment } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 import type { CollectionState, LedgerLine, LedgerView } from './types';
 
@@ -7,13 +7,13 @@ const RENT_WINDOW_LAST_DAY = 15;
 const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
 
 // Allocation rule (deterministic): a payment goes to the charge it names. Whatever exceeds that
-// charge becomes credit, and credit is applied to the oldest outstanding charge first (by month).
+// charge becomes credit, and credit is applied to the oldest unpaid charge first (by month).
 // Never to the advance, which is a separate balance.
 // The one place every money figure comes from (pure: no I/O, no clock). The advance is its own
 // balance: payments aimed at it never touch the ledger figures. Overpayment on a charge becomes
 // credit that absorbs the following charges, oldest first.
 export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[], asOf: PakistanDate): LedgerView {
-  const month = asOf.slice(0, 7);
+  const month = monthOf(asOf);
   const begun = charges
     .filter((c) => c.leaseId === lease.id && !c.deleted && c.month <= month)
     .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
@@ -35,7 +35,7 @@ export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[
     const unpaid = money(Math.max(0, c.amount - here - absorbed));
     carry = money(carry - absorbed + Math.max(0, here - c.amount));
     const adjusted = sum(adjustments.filter((p) => p.chargeId === c.id).map((p) => p.amount));
-    return { chargeId: c.id, month: c.month, due: c.amount, paid: subtract(c.amount, unpaid), unpaid, adjusted: money(Math.min(adjusted, c.amount)) };
+    return { chargeId: c.id, month: c.month, charged: c.amount, paid: subtract(c.amount, unpaid), unpaid, adjusted: money(Math.min(adjusted, c.amount)) };
   });
 
   const closed = (l: LedgerLine) => l.month < month || Number(asOf.slice(8, 10)) > RENT_WINDOW_LAST_DAY;
@@ -57,6 +57,6 @@ export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[
     credit: carry,
     advanceAgreed: lease.advanceAgreed,
     advanceReceived: sum(live.filter((p) => p.target === 'advance').map((p) => p.amount)),
-    status: arrears > 0 ? 'arrears' : remaining > 0 ? 'due' : 'settled',
+    status: arrears > 0 ? 'arrears' : remaining > 0 ? 'unpaid' : 'settled',
   };
 }

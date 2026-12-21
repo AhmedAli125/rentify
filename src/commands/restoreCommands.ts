@@ -1,12 +1,12 @@
 // Soft delete and restore for financial records (ADR-0004). Nothing financial is hard-deleted:
 // a deleted record keeps its data, flagged, so any landlord can bring it back from the activity feed.
-// Payment deletion lives in paymentCommands; the rest of the deletes and every restore live here.
-import { collection, doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
+// Payment and charge deletion live in paymentCommands and chargeCommands; lease deletion and every restore live here.
+import { doc, getFirestore, writeBatch } from '@react-native-firebase/firestore';
 
-import type { Portfolio } from '../domain/portfolio';
-import type { CommandContext } from './rentalCommands';
+import { overlappingLease, type Lease, type Portfolio } from '../domain/portfolio';
+import { col, logActivity, type CommandContext } from './shared';
 
-export type RestoreErrorCode = 'not-found' | 'not-deleted' | 'lease-deleted';
+export type RestoreErrorCode = 'not-found' | 'not-deleted' | 'lease-deleted' | 'unit-occupied';
 
 export class RestoreError extends Error {
   constructor(readonly code: RestoreErrorCode) {
@@ -17,19 +17,11 @@ export class RestoreError extends Error {
 export type RestorableKind = 'payment' | 'charge' | 'lease';
 const COLLECTION: Record<RestorableKind, string> = { payment: 'payments', charge: 'charges', lease: 'leases' };
 
-const col = (ctx: CommandContext, name: string) => collection(getFirestore(), `portfolios/${ctx.portfolioId}/${name}`);
-
-export async function deleteCharge(ctx: CommandContext, chargeId: string): Promise<void> {
-  const batch = writeBatch(getFirestore());
-  batch.update(doc(col(ctx, 'charges'), chargeId), { deleted: true });
-  batch.set(doc(col(ctx, 'activity')), { type: 'chargeDeleted', by: ctx.uid, at: serverTimestamp(), chargeId });
-  await batch.commit();
-}
 
 export async function deleteLease(ctx: CommandContext, leaseId: string): Promise<void> {
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), leaseId), { deleted: true });
-  batch.set(doc(col(ctx, 'activity')), { type: 'leaseDeleted', by: ctx.uid, at: serverTimestamp(), leaseId });
+  logActivity(batch, ctx, { type: 'leaseDeleted', leaseId });
   await batch.commit();
 }
 
@@ -41,9 +33,11 @@ export async function restoreRecord(ctx: CommandContext, portfolio: Portfolio, t
   if (!record.deleted) throw new RestoreError('not-deleted');
   // A payment or charge hanging off a deleted lease would reappear on nothing: restore the lease first.
   if (kind !== 'lease' && portfolio.leases.find((l) => l.id === record.leaseId)?.deleted) throw new RestoreError('lease-deleted');
+  // A restored lease must not sit beside another tenancy on the same unit: the one impossible state.
+  if (kind === 'lease' && overlappingLease(portfolio, record as Lease)) throw new RestoreError('unit-occupied');
 
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, COLLECTION[kind]), id), { deleted: false });
-  batch.set(doc(col(ctx, 'activity')), { type: 'recordRestored', by: ctx.uid, at: serverTimestamp(), kind, recordId: id });
+  logActivity(batch, ctx, { type: 'recordRestored', kind, recordId: id });
   await batch.commit();
 }

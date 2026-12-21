@@ -20,9 +20,9 @@ type Case = {
 
 const cases: Case[] = [
   { name: 'nothing charged yet', charges: [], payments: [], asOf: '2026-01-01', expect: { charged: 0, paid: 0, remaining: 0, arrears: 0, credit: 0, status: 'settled' } },
-  { name: 'charge unpaid inside the rent window is due, not arrears', charges: [charge('2026-01', 30000)], payments: [], asOf: '2026-01-15', expect: { charged: 30000, paid: 0, remaining: 30000, arrears: 0, credit: 0, status: 'due' } },
+  { name: 'charge unpaid inside the rent window is unpaid but not yet arrears', charges: [charge('2026-01', 30000)], payments: [], asOf: '2026-01-15', expect: { charged: 30000, paid: 0, remaining: 30000, arrears: 0, credit: 0, status: 'unpaid' } },
   { name: 'unpaid on the 16th becomes arrears', charges: [charge('2026-01', 30000)], payments: [], asOf: '2026-01-16', expect: { charged: 30000, paid: 0, remaining: 30000, arrears: 30000, credit: 0, status: 'arrears' } },
-  { name: 'a partial payment leaves the rest remaining', charges: [charge('2026-01', 30000)], payments: [pay(12000, 'l1_2026-01')], asOf: '2026-01-10', expect: { charged: 30000, paid: 12000, remaining: 18000, arrears: 0, credit: 0, status: 'due' } },
+  { name: 'a partial payment leaves the rest remaining', charges: [charge('2026-01', 30000)], payments: [pay(12000, 'l1_2026-01')], asOf: '2026-01-10', expect: { charged: 30000, paid: 12000, remaining: 18000, arrears: 0, credit: 0, status: 'unpaid' } },
   { name: 'partial payment after the window: only the unpaid part is arrears', charges: [charge('2026-01', 30000)], payments: [pay(12000, 'l1_2026-01')], asOf: '2026-01-20', expect: { charged: 30000, paid: 12000, remaining: 18000, arrears: 18000, credit: 0, status: 'arrears' } },
   { name: 'full payment settles', charges: [charge('2026-01', 30000)], payments: [pay(10000, 'l1_2026-01'), pay(20000, 'l1_2026-01')], asOf: '2026-01-20', expect: { charged: 30000, paid: 30000, remaining: 0, arrears: 0, credit: 0, status: 'settled' } },
   { name: 'arrears carry forward across months', charges: [charge('2026-01', 30000), charge('2026-02', 30000)], payments: [pay(10000, 'l1_2026-01')], asOf: '2026-02-03', expect: { charged: 60000, paid: 10000, remaining: 50000, arrears: 20000, credit: 0, status: 'arrears' } },
@@ -59,7 +59,7 @@ describe('deriveLedger', () => {
 
   it('statement lines show each charge with what was paid against it, oldest first', () => {
     const view = deriveLedger(lease, [charge('2026-02', 30000), charge('2026-01', 30000)], [pay(40000, 'l1_2026-01')], pakistanDate('2026-02-20'));
-    expect(view.lines.map((l) => [l.chargeId, l.due, l.paid, l.unpaid])).toEqual([
+    expect(view.lines.map((l) => [l.chargeId, l.charged, l.paid, l.unpaid])).toEqual([
       ['l1_2026-01', 30000, 30000, 0],
       ['l1_2026-02', 30000, 10000, 20000],
     ]);
@@ -106,7 +106,7 @@ describe('collection state', () => {
     expect(view.lines.map((l) => l.unpaid)).toEqual([30000, 20000, 30000]);
   });
 
-  it('credit is allocated to the oldest outstanding charge first, deterministically', () => {
+  it('credit is allocated to the oldest unpaid charge first, deterministically', () => {
     const charges = [charge('2026-01', 30000), charge('2026-02', 30000), charge('2026-03', 30000)];
     const view = deriveLedger(lease, charges, [pay(50000, 'l1_2026-01')], fixedClock('2026-03-02').today());
     expect(view.lines.map((l) => l.unpaid)).toEqual([0, 10000, 30000]);

@@ -21,7 +21,7 @@ export function deriveAdvance(lease: Lease, payments: Payment[]): AdvanceView {
   return {
     agreed: lease.advanceAgreed,
     received: running,
-    outstanding: money(Math.max(0, subtract(lease.advanceAgreed, running))),
+    toReceive: money(Math.max(0, subtract(lease.advanceAgreed, running))),
     adjusted,
     held: money(running - adjusted),
     nonRefundable: lease.advanceNonRefundable === true,

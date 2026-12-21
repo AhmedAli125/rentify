@@ -6,7 +6,6 @@ import {
   arrayUnion,
   collection,
   collectionGroup,
-  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -15,10 +14,11 @@ import {
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
   writeBatch,
 } from '@react-native-firebase/firestore';
+
+import { col, logActivity, type CommandContext } from '../commands/shared';
 
 export type SharingErrorCode = 'not-signed-up' | 'creator-cannot-leave' | 'portfolio-not-found';
 
@@ -35,19 +35,42 @@ export async function publishDirectoryEntry(uid: string, email: string): Promise
   await setDoc(doc(collection(getFirestore(), 'userEmails'), normaliseEmail(email)), { uid });
 }
 
-export async function inviteLandlord(portfolioId: string, inviterUid: string, email: string): Promise<void> {
+export async function inviteLandlord(ctx: CommandContext, email: string): Promise<void> {
   const db = getFirestore();
   const normalised = normaliseEmail(email);
   const entry = await getDoc(doc(collection(db, 'userEmails'), normalised));
   if (!entry.exists()) throw new SharingError('not-signed-up');
   const inviteeUid: string = entry.data()!.uid;
-  await setDoc(doc(collection(db, `portfolios/${portfolioId}/invites`), inviteeUid), {
+  const batch = writeBatch(db);
+  batch.set(doc(col(ctx, 'invites'), inviteeUid), {
     inviteeUid,
     email: normalised,
-    invitedBy: inviterUid,
+    invitedBy: ctx.uid,
     status: 'pending',
     createdAt: serverTimestamp(),
   });
+  logActivity(batch, ctx, { type: 'landlordInvited', inviteeUid });
+  await batch.commit();
+}
+
+export type Membership = {
+  createdBy: string;
+  memberUids: string[];
+  /** Invites sent from this portfolio and not yet answered. */
+  invites: Array<{ inviteeUid: string; email: string }>;
+};
+
+/** Who is in the portfolio and who has been invited: what the Landlords screen shows. */
+export async function loadMembership(ctx: CommandContext): Promise<Membership> {
+  const db = getFirestore();
+  const snap = await getDoc(doc(collection(db, 'portfolios'), ctx.portfolioId));
+  if (!snap.exists()) throw new SharingError('portfolio-not-found');
+  const invites = await getDocs(col(ctx, 'invites'));
+  return {
+    createdBy: snap.data()!.createdBy,
+    memberUids: snap.data()!.memberUids,
+    invites: invites.docs.map((d) => ({ inviteeUid: d.data().inviteeUid, email: d.data().email })),
+  };
 }
 
 export type PendingInvite = { portfolioId: string; invitedBy: string; email: string };
@@ -61,37 +84,57 @@ export async function listMyInvites(uid: string): Promise<PendingInvite[]> {
   }));
 }
 
-/** Access begins here, never earlier. One batch: join the portfolio and consume the invite. */
-export async function acceptInvite(portfolioId: string, uid: string): Promise<void> {
+/** Access begins here, never earlier. One batch: join the portfolio, consume the invite, log it. */
+export async function acceptInvite(ctx: CommandContext): Promise<void> {
   const db = getFirestore();
   const batch = writeBatch(db);
-  batch.update(doc(collection(db, 'portfolios'), portfolioId), {
-    memberUids: arrayUnion(uid),
-    [`members.${uid}`]: { joinedAt: serverTimestamp() },
+  batch.update(doc(collection(db, 'portfolios'), ctx.portfolioId), {
+    memberUids: arrayUnion(ctx.uid),
+    [`members.${ctx.uid}`]: { joinedAt: serverTimestamp() },
   });
-  batch.delete(doc(collection(db, `portfolios/${portfolioId}/invites`), uid));
+  batch.delete(doc(col(ctx, 'invites'), ctx.uid));
+  logActivity(batch, ctx, { type: 'inviteAccepted' });
   await batch.commit();
 }
 
-export async function declineInvite(portfolioId: string, uid: string): Promise<void> {
-  await revokeInvite(portfolioId, uid);
+/** The invitee turns an invite down: `ctx.uid` is the invitee. */
+export async function declineInvite(ctx: CommandContext): Promise<void> {
+  const batch = writeBatch(getFirestore());
+  batch.delete(doc(col(ctx, 'invites'), ctx.uid));
+  logActivity(batch, ctx, { type: 'inviteDeclined' });
+  await batch.commit();
 }
 
-export async function revokeInvite(portfolioId: string, inviteeUid: string): Promise<void> {
-  await deleteDoc(doc(collection(getFirestore(), `portfolios/${portfolioId}/invites`), inviteeUid));
+/** A landlord withdraws an invite they (or another landlord) sent. */
+export async function revokeInvite(ctx: CommandContext, inviteeUid: string): Promise<void> {
+  const batch = writeBatch(getFirestore());
+  batch.delete(doc(col(ctx, 'invites'), inviteeUid));
+  logActivity(batch, ctx, { type: 'inviteRevoked', inviteeUid });
+  await batch.commit();
 }
 
-/** Removes one landlord. The Creator can never be removed by another, nor leave untransferred. */
-export async function removeLandlord(portfolioId: string, targetUid: string): Promise<void> {
-  const ref = doc(collection(getFirestore(), 'portfolios'), portfolioId);
+async function removeMember(ctx: CommandContext, targetUid: string, type: 'landlordRemoved' | 'landlordLeft'): Promise<void> {
+  const db = getFirestore();
+  const ref = doc(collection(db, 'portfolios'), ctx.portfolioId);
   const snap = await getDoc(ref);
   if (!snap.exists()) throw new SharingError('portfolio-not-found');
   if (snap.data()!.createdBy === targetUid) throw new SharingError('creator-cannot-leave');
-  await updateDoc(ref, { memberUids: arrayRemove(targetUid), [`members.${targetUid}`]: deleteField() });
+  const batch = writeBatch(db);
+  batch.update(ref, { memberUids: arrayRemove(targetUid), [`members.${targetUid}`]: deleteField() });
+  logActivity(batch, ctx, { type, targetUid });
+  await batch.commit();
 }
 
-export const leavePortfolio = removeLandlord;
+/** Removes one landlord. The Creator can never be removed by another, nor leave untransferred. */
+export const removeLandlord = (ctx: CommandContext, targetUid: string) => removeMember(ctx, targetUid, 'landlordRemoved');
 
-export async function transferCreator(portfolioId: string, newCreatorUid: string): Promise<void> {
-  await updateDoc(doc(collection(getFirestore(), 'portfolios'), portfolioId), { createdBy: newCreatorUid });
+/** The signed-in landlord leaves the portfolio. */
+export const leavePortfolio = (ctx: CommandContext) => removeMember(ctx, ctx.uid, 'landlordLeft');
+
+export async function transferCreator(ctx: CommandContext, newCreatorUid: string): Promise<void> {
+  const db = getFirestore();
+  const batch = writeBatch(db);
+  batch.update(doc(collection(db, 'portfolios'), ctx.portfolioId), { createdBy: newCreatorUid });
+  logActivity(batch, ctx, { type: 'creatorTransferred', newCreatorUid });
+  await batch.commit();
 }

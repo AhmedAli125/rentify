@@ -75,3 +75,9 @@ describe('activity feed', () => {
     expect(s.describe('advanceAdjusted', 30000, null)).not.toBe(s.describe('nope', null, null));
   });
 });
+
+describe('sharing events', () => {
+  it.each(['landlordInvited', 'inviteAccepted', 'inviteDeclined', 'inviteRevoked', 'landlordRemoved', 'landlordLeft', 'creatorTransferred'])('%s has its own wording', (type) => {
+    expect(s.describe(type, null, null)).not.toBe(s.describe('nope', null, null));
+  });
+});

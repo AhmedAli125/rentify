@@ -32,7 +32,7 @@ function world(leases: Lease[], charges: Charge[] = [], payments: Payment[] = []
 const order = (p: Portfolio, today: string) => deriveHome(p, d(today)).cards.map((c) => `${c.kind === 'lease' ? c.leaseId : c.unitId}:${c.urgency}`);
 
 describe('deriveHome ordering', () => {
-  it('puts overdue first, then expected today, then expiring within 30 days, then vacant, then the rest', () => {
+  it('puts arrears first, then expected today, then expiring within 30 days, then vacant, then the rest', () => {
     // today 2026-02-10; lease start day 1 => expected pay day 6 by default, so pin it with overrides
     const p = world(
       [
@@ -45,17 +45,17 @@ describe('deriveHome ordering', () => {
       [pay('rest', '2026-01', 30000), pay('today', '2026-01', 30000), pay('expiring', '2026-01', 30000), pay('late', '2026-01', 10000)],
       ['u5'],
     );
-    expect(order(p, '2026-02-10')).toEqual(['late:overdue', 'today:expected-today', 'expiring:expiring', 'u5:vacant', 'rest:other']);
+    expect(order(p, '2026-02-10')).toEqual(['late:arrears', 'today:expected-today', 'expiring:expiring', 'u5:vacant', 'rest:other']);
   });
 
-  it('lists overdue by the largest arrears first', () => {
+  it('lists arrears by the largest arrears first', () => {
     const p = world([lease('a', 'u1'), lease('b', 'u2')], [charge('a', '2026-01', 10000), charge('b', '2026-01', 50000)]);
-    expect(order(p, '2026-02-10')).toEqual(['b:overdue', 'a:overdue']);
+    expect(order(p, '2026-02-10')).toEqual(['b:arrears', 'a:arrears']);
   });
 
-  it('an expiring lease that is also in arrears stays overdue', () => {
+  it('an expiring lease that is also in arrears stays in arrears', () => {
     const p = world([lease('a', 'u1', { endDate: d('2026-02-20') })], [charge('a', '2026-01')]);
-    expect(order(p, '2026-02-10')).toEqual(['a:overdue']);
+    expect(order(p, '2026-02-10')).toEqual(['a:arrears']);
   });
 
   it('a settled tenant is not "expected today" even on their pay day', () => {
@@ -81,18 +81,18 @@ describe('deriveHome ordering', () => {
 });
 
 describe('deriveHome cards', () => {
-  it('carries tenant, places, outstanding amount, arrears, state and expiry for the card', () => {
+  it('carries tenant, places, remaining amount, arrears, state and expiry for the card', () => {
     const p = world([lease('a', 'u1', { endDate: d('2026-02-25') })], [charge('a', '2026-01'), charge('a', '2026-02')], [pay('a', '2026-01', 10000)]);
     const [card] = deriveHome(p, d('2026-02-10')).cards;
     expect(card).toMatchObject({
-      kind: 'lease', leaseId: 'a', tenantName: 'Tenant a', places: ['House u1'], outstanding: 50000, arrears: 20000,
-      collection: 'arrears', urgency: 'overdue', expiresOn: '2026-02-25',
+      kind: 'lease', leaseId: 'a', tenantName: 'Tenant a', places: ['House u1'], remaining: 50000, arrears: 20000,
+      collection: 'arrears', urgency: 'arrears', expiresOn: '2026-02-25',
     });
   });
 
   it('a vacant unit card names its place', () => {
     const [card] = deriveHome(world([], [], [], ['u9']), d('2026-02-10')).cards;
-    expect(card).toEqual({ kind: 'vacant', unitId: 'u9', place: 'House u9', urgency: 'vacant' });
+    expect(card).toEqual({ kind: 'vacant', unitId: 'u9', propertyId: 'pr-u9', implicit: true, place: 'House u9', urgency: 'vacant' });
   });
 });
 
@@ -104,6 +104,17 @@ describe('deriveHome month totals', () => {
       [pay('a', '2026-01', 30000, '2026-01-05'), pay('a', '2026-02', 12000), pay('b', '2026-02', 20000)],
     );
     expect(deriveHome(p, d('2026-02-10'))).toMatchObject({ expected: 50000, collected: 32000 });
+  });
+
+  it('collected is cash received: an Advance Adjustment never counts, and neither does credit carried from last month', () => {
+    const adjustment = { ...pay('a', '2026-02', 10000), id: 'adj', source: 'advance', method: null } as Payment;
+    const p = world(
+      [lease('a', 'u1'), lease('b', 'u2')],
+      [charge('a', '2026-02'), charge('b', '2026-01'), charge('b', '2026-02')],
+      // b overpaid January by 30000, so February is absorbed by credit: no cash came in this month.
+      [adjustment, pay('a', '2026-02', 5000), pay('b', '2026-01', 60000, '2026-01-04')],
+    );
+    expect(deriveHome(p, d('2026-02-10'))).toMatchObject({ expected: 60000, collected: 5000 });
   });
 
   it('ignores deleted leases and next month charges', () => {
@@ -122,11 +133,11 @@ describe('deriveHome ended leases', () => {
     expect(order(p, '2026-03-10')).toEqual(['u1:vacant']);
   });
 
-  it('keeps an ended lease that still owes money as an overdue card marked ended, alongside its vacant unit', () => {
+  it('keeps an ended lease that still owes money as an arrears card marked ended, alongside its vacant unit', () => {
     const p = world([ended('gone', 'u1')], [charge('gone', '2026-01')], []);
     const home = deriveHome(p, d('2026-03-10'));
-    expect(home.cards.map((c) => `${c.kind === 'lease' ? c.leaseId : c.unitId}:${c.urgency}`)).toEqual(['gone:overdue', 'u1:vacant']);
-    expect(home.cards[0]).toMatchObject({ kind: 'lease', ended: true, outstanding: 30000, arrears: 30000 });
+    expect(home.cards.map((c) => `${c.kind === 'lease' ? c.leaseId : c.unitId}:${c.urgency}`)).toEqual(['gone:arrears', 'u1:vacant']);
+    expect(home.cards[0]).toMatchObject({ kind: 'lease', ended: true, remaining: 30000, arrears: 30000 });
   });
 
   it('stops showing the card once the arrears are paid, even years later', () => {
