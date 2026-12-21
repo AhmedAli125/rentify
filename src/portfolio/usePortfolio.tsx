@@ -5,13 +5,13 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 
 import { generateRentCharges } from '../commands/chargeCommands';
 
-import { emptyPortfolio, type Charge, type Portfolio } from '../domain/portfolio';
+import { emptyPortfolio, type Charge, type Payment, type Portfolio } from '../domain/portfolio';
 import type { Clock } from '../platform/clock';
 
 export type SyncStatus = 'loading' | 'ready' | 'offline';
 export type PortfolioState = { status: SyncStatus; portfolio: Portfolio };
 
-const COLLECTIONS = ['properties', 'units', 'tenants', 'leases', 'charges'] as const;
+const COLLECTIONS = ['properties', 'units', 'tenants', 'leases', 'charges', 'payments'] as const;
 type Name = (typeof COLLECTIONS)[number];
 type Slice = { docs: Array<Record<string, unknown>>; fromCache: boolean };
 
@@ -27,6 +27,21 @@ function toCharge(raw: Record<string, unknown>): Charge {
     kind: 'rent',
     proposedAmount,
     amount: (raw.amountOverride as Charge['amount'] | undefined) ?? proposedAmount,
+    deleted: raw.deleted === true,
+  };
+}
+
+function toPayment(raw: Record<string, unknown>): Payment {
+  return {
+    id: raw.id as string,
+    leaseId: raw.leaseId as string,
+    target: raw.target as Payment['target'],
+    chargeId: (raw.chargeId as string | undefined) ?? null,
+    amount: raw.amount as Payment['amount'],
+    method: raw.method as Payment['method'],
+    dateReceived: raw.dateReceived as Payment['dateReceived'],
+    note: (raw.note as string | undefined) ?? '',
+    recordedBy: raw.recordedBy as string,
     deleted: raw.deleted === true,
   };
 }
@@ -66,6 +81,7 @@ export function PortfolioProvider({ portfolioId, clock, children }: { portfolioI
         tenants: get('tenants'),
         leases: get('leases'),
         charges: get('charges').map(toCharge),
+        payments: get('payments').map(toPayment),
       } as unknown as Portfolio,
     };
   }, [slices]);

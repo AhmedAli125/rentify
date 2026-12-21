@@ -131,4 +131,14 @@ describe('rent charge generation', () => {
     await act(async () => fake.setOffline(true)); // any snapshot delivers the new lease
     await waitFor(() => expect(result.current.portfolio.charges.map((c) => c.id)).toEqual(['l2_2026-01']));
   });
+
+  it('serves payments, flagging a soft-deleted one, and counts them toward the ledger inputs', async () => {
+    fake.docs.set('portfolios/p1/payments/a', { leaseId: 'l1', target: 'charge', chargeId: 'l1_2026-01', amount: 5000, method: 'cash', dateReceived: '2026-01-05', note: '', recordedBy: 'u', deleted: false });
+    fake.docs.set('portfolios/p1/payments/b', { leaseId: 'l1', target: 'advance', amount: 100, method: 'cheque', dateReceived: '2026-01-05', note: 'x', recordedBy: 'u', deleted: true });
+    const { result } = await renderHook(() => usePortfolio(), { wrapper });
+    await waitFor(() => expect(result.current.portfolio.payments).toHaveLength(2));
+    const [a, b] = result.current.portfolio.payments;
+    expect([a.id, a.chargeId, a.deleted]).toEqual(['a', 'l1_2026-01', false]);
+    expect([b.id, b.chargeId, b.deleted, b.target]).toEqual(['b', null, true, 'advance']);
+  });
 });

@@ -45,12 +45,32 @@ export type Charge = {
   deleted: boolean;
 };
 
+export type PaymentMethod = 'cash' | 'bank-transfer' | 'jazzcash' | 'easypaisa' | 'cheque';
+export const PAYMENT_METHODS: readonly PaymentMethod[] = ['cash', 'bank-transfer', 'jazzcash', 'easypaisa', 'cheque'];
+
+// Money received, recorded by hand. A payment targets one charge or the advance, never both: the
+// advance is its own balance and never enters the Ledger. `dateReceived` is when the tenant paid;
+// when it was recorded is `recordedAt` in the store.
+export type Payment = {
+  id: string;
+  leaseId: string;
+  target: 'charge' | 'advance';
+  chargeId: string | null;
+  amount: Money;
+  method: PaymentMethod;
+  dateReceived: PakistanDate;
+  note: string;
+  recordedBy: string;
+  deleted: boolean;
+};
+
 export type Portfolio = {
   properties: Property[];
   units: Unit[];
   tenants: Tenant[];
   leases: Lease[];
   charges: Charge[];
+  payments: Payment[];
 };
 
-export const emptyPortfolio: Portfolio = { properties: [], units: [], tenants: [], leases: [], charges: [] };
+export const emptyPortfolio: Portfolio = { properties: [], units: [], tenants: [], leases: [], charges: [], payments: [] };

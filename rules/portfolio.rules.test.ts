@@ -5,7 +5,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, setLogLevel, updateDoc, where } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where } from 'firebase/firestore';
 
 setLogLevel('error'); // denied writes are the point; silence the SDK's warnings
 let env: RulesTestEnvironment;
@@ -187,6 +187,58 @@ describe('charges (ticket 05)', () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
   });
 });
+
+describe('payments (ticket 06)', () => {
+  beforeEach(seed);
+  const payment = { leaseId: 'l1', target: 'charge', chargeId: 'l1_2026-01', amount: 10000, method: 'cash', dateReceived: '2026-01-05', note: '', recordedBy: 'alice', recordedAt: serverTimestamp(), deleted: false };
+  const path = 'portfolios/pA/payments/pay1';
+
+  it('a member records a payment as themselves and reads it', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(db, path), payment));
+    await assertSucceeds(getDoc(doc(db, path)));
+    const advance: Record<string, unknown> = { ...payment, target: 'advance' };
+    delete advance.chargeId;
+    await assertSucceeds(setDoc(doc(db, 'portfolios/pA/payments/pay2'), advance));
+  });
+
+  it('refuses a payment recorded in someone else\'s name', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, path), { ...payment, recordedBy: 'bob' }));
+  });
+
+  it('refuses malformed payments: zero or fractional amount, unknown method or field, bad target', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, path), { ...payment, amount: 0 }));
+    await assertFails(setDoc(doc(db, path), { ...payment, amount: 10.5 }));
+    await assertFails(setDoc(doc(db, path), { ...payment, method: 'barter' }));
+    await assertFails(setDoc(doc(db, path), { ...payment, extra: 1 }));
+    await assertFails(setDoc(doc(db, path), { ...payment, target: 'advance' })); // advance carries no charge
+    await assertFails(setDoc(doc(db, path), { ...payment, chargeId: null, target: 'charge' }));
+  });
+
+  it('a payment can be soft-deleted, and nothing else about it can change', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await setDoc(doc(db, path), payment);
+    await assertFails(updateDoc(doc(db, path), { amount: 1 }));
+    await assertFails(updateDoc(doc(db, path), { recordedBy: 'bob' }));
+    await assertSucceeds(updateDoc(doc(db, path), { deleted: true }));
+  });
+
+  it('is never hard-deleted', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await setDoc(doc(db, path), payment);
+    await assertFails(deleteDoc(doc(db, path)));
+  });
+
+  it("a landlord cannot write or read another portfolio's payments; signed-out reads nothing", async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'portfolios/pB/payments/pay1'), payment));
+    await assertFails(getDocs(collection(db, 'portfolios/pB/payments')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+  });
+});
+
 
 describe('leases (ticket 14)', () => {
   beforeEach(seed);
