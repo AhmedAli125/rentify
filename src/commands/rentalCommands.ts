@@ -22,6 +22,7 @@ export type AddRentalInput = {
   tenant: { name: string; phone: string; cnic?: string; alternateContact?: string; notes?: string };
   rent: Money;
   advanceAgreed: Money;
+  advanceNonRefundable?: boolean;
   startDate: PakistanDate;
 };
 
@@ -65,6 +66,7 @@ export async function addRental(ctx: CommandContext, portfolio: Portfolio, input
     endDate: null,
     rentPeriods: [{ effectiveFrom: input.startDate.slice(0, 7), amount: input.rent }],
     advanceAgreed: input.advanceAgreed,
+    advanceNonRefundable: input.advanceNonRefundable === true,
     deleted: false,
   });
   batch.set(doc(col(ctx, 'activity')), { type: 'rentalAdded', by: ctx.uid, at: serverTimestamp(), leaseId: leaseRef.id });

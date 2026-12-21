@@ -1,2 +1,2 @@
 export { deriveLedger } from './ledger';
-export type { LedgerLine, LedgerView } from './types';
+export type { CollectionState, LedgerLine, LedgerView } from './types';

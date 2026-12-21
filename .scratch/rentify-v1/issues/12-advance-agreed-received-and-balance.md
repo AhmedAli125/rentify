@@ -8,11 +8,11 @@
 
 Keeping the advance out of the ledger is the highest-value modelling rule in the app; conflating the two is the failure this product exists to prevent.
 
-- [ ] The lease carries an agreed advance amount
-- [ ] The received amount is built from payments targeted at the advance, using the same payment record as rent
-- [ ] Agreed and received are shown separately, so a part-paid advance is visible
-- [ ] The advance can be received in any number of instalments
-- [ ] The advance has its own panel and its own running balance on the lease screen
-- [ ] Nothing about the advance appears in the ledger or in the statement
-- [ ] An advance may be flagged non-refundable; this changes no mechanics, only the settlement
-- [ ] Tests assert that no advance payment ever alters rent arrears
+- [x] The lease carries an agreed advance amount
+- [x] The received amount is built from payments targeted at the advance, using the same payment record as rent
+- [x] Agreed and received are shown separately, so a part-paid advance is visible
+- [x] The advance can be received in any number of instalments
+- [x] The advance has its own panel and its own running balance on the lease screen
+- [x] Nothing about the advance appears in the ledger or in the statement
+- [x] An advance may be flagged non-refundable; this changes no mechanics, only the settlement
+- [x] Tests assert that no advance payment ever alters rent arrears

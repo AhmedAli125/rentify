@@ -4,15 +4,15 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
 Completes the ledger derivation. All of this is pure computation over charges and payments plus a date — no writes, no scheduled job.
 
-- [ ] Unpaid amounts become arrears the day after the rent window closes, with no further grace
-- [ ] Arrears carry forward and accumulate across months
-- [ ] Overpayment becomes credit and is applied to the next charge automatically
-- [ ] Payment allocation across several outstanding charges is deterministic and documented
-- [ ] The advance is never touched by any of this: it does not appear in the ledger
-- [ ] A lease's collection state is derivable at any date: within window, partly paid, in arrears, settled
-- [ ] Behaviour on the 15th and the 16th is verified by moving the fixed clock, not by waiting
-- [ ] Tests cover: unpaid rolls to arrears, part payment leaves a remainder, overpayment credits forward, several months of accumulated arrears
+- [x] Unpaid amounts become arrears the day after the rent window closes, with no further grace
+- [x] Arrears carry forward and accumulate across months
+- [x] Overpayment becomes credit and is applied to the next charge automatically
+- [x] Payment allocation across several outstanding charges is deterministic and documented
+- [x] The advance is never touched by any of this: it does not appear in the ledger
+- [x] A lease's collection state is derivable at any date: within window, partly paid, in arrears, settled
+- [x] Behaviour on the 15th and the 16th is verified by moving the fixed clock, not by waiting
+- [x] Tests cover: unpaid rolls to arrears, part payment leaves a remainder, overpayment credits forward, several months of accumulated arrears

@@ -5,6 +5,9 @@ export type { Payment, PaymentMethod } from '../portfolio';
 // carried from earlier overpayments).
 export type LedgerLine = { chargeId: string; month: string; due: Money; paid: Money; unpaid: Money };
 
+/** Where a lease stands on collection at a date. Arrears wins over everything: the 16th has no grace. */
+export type CollectionState = 'settled' | 'in-window' | 'partly-paid' | 'arrears';
+
 export type LedgerView = {
   lines: LedgerLine[];
   chargedToDate: Money;
@@ -17,5 +20,6 @@ export type LedgerView = {
   credit: Money;
   advanceAgreed: Money;
   advanceReceived: Money;
+  collection: CollectionState;
   status: 'settled' | 'due' | 'arrears';
 };

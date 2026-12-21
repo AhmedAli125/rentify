@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { ActivityScreen } from './activity/ActivityScreen';
 import { activityStrings } from './activity/strings';
+import { setAdvanceNonRefundable } from './commands/advanceCommands';
 import { SignInScreen } from './auth/SignInScreen';
 import { signOut } from './auth/authCommands';
 import { strings } from './auth/strings';
@@ -30,7 +31,7 @@ function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
       ) : (
         <>
-          <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} />
+          <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
           <Pressable accessibilityRole="button" accessibilityLabel={activityStrings.open} onPress={() => setViewingActivity(true)} style={styles.activity}>
             <Text style={styles.activityText}>{activityStrings.open}</Text>
           </Pressable>
