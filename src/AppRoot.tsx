@@ -14,11 +14,17 @@ import { RecordPaymentScreen } from './payments/RecordPaymentScreen';
 import { systemClock, type Clock } from './platform/clock';
 import { LeaseStatementScreen } from './statement/LeaseStatementScreen';
 import { AddRentalScreen } from './rentals/AddRentalScreen';
+import { HomeScreen } from './home/HomeScreen';
+import { homeStrings } from './home/strings';
 import { RentalsListScreen } from './rentals/RentalsListScreen';
 
 const defaultClock = systemClock();
 
-function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string; clock: Clock }) {
+/** The app opens on the home screen; the full rentals list is one tap away. */
+type InitialView = 'home' | 'rentals';
+
+function Rentals({ uid, portfolioId, clock, initialView }: { uid: string; portfolioId: string; clock: Clock; initialView: InitialView }) {
+  const [listing, setListing] = useState(initialView === 'rentals');
   const [adding, setAdding] = useState(false);
   const [payingLease, setPayingLease] = useState<string | null>(null);
   const [statementLease, setStatementLease] = useState<string | null>(null);
@@ -37,9 +43,14 @@ function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string
         <RecordPaymentScreen ctx={{ portfolioId, uid }} leaseId={payingLease} today={today} onDone={() => setPayingLease(null)} />
       ) : adding ? (
         <AddRentalScreen ctx={{ portfolioId, uid }} today={today} onDone={() => setAdding(false)} />
+      ) : !listing ? (
+        <HomeScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onOpenRentals={() => setListing(true)} onOpenActivity={() => setViewingActivity(true)} />
       ) : (
         <>
           <RentalsListScreen today={today} onAdd={() => setAdding(true)} onSignOut={() => signOut()} onRecordPayment={setPayingLease} onOpenStatement={setStatementLease} onAdjustFromAdvance={setAdjustingLease} onSetNonRefundable={(leaseId, flag) => void setAdvanceNonRefundable({ portfolioId, uid }, leaseId, flag)} />
+          <Pressable accessibilityRole="button" accessibilityLabel={homeStrings.back} onPress={() => setListing(false)} style={styles.activity}>
+            <Text style={styles.activityText}>{homeStrings.back}</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={activityStrings.open} onPress={() => setViewingActivity(true)} style={styles.activity}>
             <Text style={styles.activityText}>{activityStrings.open}</Text>
           </Pressable>
@@ -49,7 +60,7 @@ function Rentals({ uid, portfolioId, clock }: { uid: string; portfolioId: string
   );
 }
 
-export function AppRoot({ clock = defaultClock }: { clock?: Clock } = {}) {
+export function AppRoot({ clock = defaultClock, initialView = 'home' }: { clock?: Clock; initialView?: InitialView } = {}) {
   const [attempt, setAttempt] = useState(0);
   const session = useSession(attempt);
 
@@ -72,7 +83,7 @@ export function AppRoot({ clock = defaultClock }: { clock?: Clock } = {}) {
         </View>
       );
     case 'ready':
-      return <Rentals uid={session.uid} portfolioId={session.portfolioId} clock={clock} />;
+      return <Rentals uid={session.uid} portfolioId={session.portfolioId} clock={clock} initialView={initialView} />;
   }
 }
 

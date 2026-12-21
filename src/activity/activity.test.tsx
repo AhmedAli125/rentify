@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 async function openFeed() {
-  await render(<AppRoot clock={fixedClock('2026-02-10')} />);
+  await render(<AppRoot initialView="rentals" clock={fixedClock('2026-02-10')} />);
   await waitFor(() => screen.getByRole('button', { name: s.open }));
   await fireEvent.press(screen.getByRole('button', { name: s.open }));
 }

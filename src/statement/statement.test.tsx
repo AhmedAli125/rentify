@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 async function openStatement() {
-  await render(<AppRoot clock={fixedClock('2026-03-10')} />);
+  await render(<AppRoot clock={fixedClock('2026-03-10')} initialView="rentals" />);
   await waitFor(() => screen.getByRole('button', { name: s.open }));
   await fireEvent.press(screen.getByRole('button', { name: s.open }));
   return waitFor(() => screen.getAllByTestId('statement-row'));

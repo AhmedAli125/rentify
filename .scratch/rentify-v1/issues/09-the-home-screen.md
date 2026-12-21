@@ -8,11 +8,11 @@
 
 This is the only surface: there is no separate reminders screen. With no remote notifications in v1, this screen *is* the notification system, so it must be the first thing seen on open.
 
-- [ ] Single sorted list: overdue, expected today, leases expiring within 30 days, then the rest
-- [ ] Each card shows the tenant, the unit or units, the amount outstanding, and its state at a glance
-- [ ] Recording a payment takes one tap from a card
-- [ ] Vacant units appear on the list rather than being hidden
-- [ ] Collected versus expected for the current month is shown at the top
-- [ ] Flat list, sized for around ten units: no grouping, filtering or search
-- [ ] The screen renders derived values only and contains no money arithmetic of its own
-- [ ] Renders correctly with an empty portfolio, and while offline
+- [x] Single sorted list: overdue, expected today, leases expiring within 30 days, then the rest
+- [x] Each card shows the tenant, the unit or units, the amount outstanding, and its state at a glance
+- [x] Recording a payment takes one tap from a card
+- [x] Vacant units appear on the list rather than being hidden
+- [x] Collected versus expected for the current month is shown at the top
+- [x] Flat list, sized for around ten units: no grouping, filtering or search
+- [x] The screen renders derived values only and contains no money arithmetic of its own
+- [x] Renders correctly with an empty portfolio, and while offline

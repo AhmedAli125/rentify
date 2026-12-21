@@ -13,7 +13,7 @@ beforeEach(() => fake.reset());
 
 describe('AppRoot', () => {
   it('shows sign in when signed out', async () => {
-    await render(<AppRoot />);
+    await render(<AppRoot initialView="rentals" />);
 
     await waitFor(() => expect(screen.getByRole('button', { name: strings.signIn })).toBeTruthy());
   });
@@ -22,14 +22,14 @@ describe('AppRoot', () => {
     fake.restoreSession({ uid: 'uid-1', email: 'a@example.com' });
     fake.docs.set('portfolios/p_uid-1', { createdBy: 'uid-1', memberUids: ['uid-1'], members: {} });
 
-    await render(<AppRoot />);
+    await render(<AppRoot initialView="rentals" />);
 
     await waitFor(() => expect(screen.getByText(strings.landed)).toBeTruthy());
   });
 
   it('sign out returns to the sign-in screen and clears cached data', async () => {
     fake.restoreSession({ uid: 'uid-1', email: 'a@example.com' });
-    await render(<AppRoot />);
+    await render(<AppRoot initialView="rentals" />);
     await waitFor(() => expect(screen.getByText(strings.landed)).toBeTruthy());
 
     await fireEvent.press(screen.getByRole('button', { name: strings.signOut }));
@@ -41,7 +41,7 @@ describe('AppRoot', () => {
   it('keeps two landlords apart: the second signs in to an empty portfolio of their own', async () => {
     fake.docs.set('portfolios/p_uid-1', { createdBy: 'uid-1', memberUids: ['uid-1'], members: {} });
     fake.seedAccount('b@example.com', 'secret12', 'uid-2');
-    await render(<AppRoot />);
+    await render(<AppRoot initialView="rentals" />);
     await waitFor(() => screen.getByRole('button', { name: strings.signIn }));
 
     await fireEvent.changeText(screen.getByLabelText(strings.emailLabel), 'b@example.com');
@@ -57,7 +57,7 @@ describe('AppRoot', () => {
     fake.restoreSession({ uid: 'uid-1', email: 'a@example.com' });
     jest.spyOn(jest.requireMock('@react-native-firebase/firestore'), 'getDocs').mockRejectedValueOnce(new Error('x'));
 
-    await render(<AppRoot />);
+    await render(<AppRoot initialView="rentals" />);
 
     await waitFor(() => expect(screen.getByText(strings.portfolioError)).toBeTruthy());
     await fireEvent.press(screen.getByRole('button', { name: strings.retry }));

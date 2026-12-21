@@ -1,0 +1,89 @@
+// The home screen's one derivation (SPEC: Home screen): every card, already sorted, and this month's
+// collected-versus-expected. Pure: the date comes in as an argument. All money comes from the ledger.
+import { expectedPayDay } from '../expectedPayDay';
+import { deriveLedger, type CollectionState } from '../ledger';
+import { add, money, type Money } from '../money';
+import { placeName, type Lease, type Portfolio } from '../portfolio';
+import type { PakistanDate } from '../../platform/clock';
+
+const EXPIRY_HORIZON_DAYS = 30;
+
+export type Urgency = 'overdue' | 'expected-today' | 'expiring' | 'vacant' | 'other';
+
+export type LeaseCard = {
+  kind: 'lease';
+  leaseId: string;
+  tenantName: string;
+  places: string[];
+  /** Unpaid across every charge begun so far (the ledger's `remaining`). */
+  outstanding: Money;
+  arrears: Money;
+  collection: CollectionState;
+  urgency: Exclude<Urgency, 'vacant'>;
+  /** The lease's end date, when it falls within the horizon; otherwise null. */
+  expiresOn: PakistanDate | null;
+};
+export type VacantCard = { kind: 'vacant'; unitId: string; place: string; urgency: 'vacant' };
+export type HomeCard = LeaseCard | VacantCard;
+
+export type HomeView = { collected: Money; expected: Money; cards: HomeCard[] };
+
+const dayNumber = (date: string): number => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
+const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from);
+
+// A lease is running until its end date has passed; an end date in the future is its term, not its end.
+const isRunning = (lease: Lease, today: PakistanDate): boolean => !lease.deleted && (lease.endDate === null || lease.endDate >= today);
+
+const RANK: Record<Urgency, number> = { overdue: 0, 'expected-today': 1, expiring: 2, vacant: 3, other: 4 };
+
+export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView {
+  const month = today.slice(0, 7);
+  const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
+  const running = portfolio.leases.filter((l) => isRunning(l, today));
+
+  const leaseCards: LeaseCard[] = [];
+  const dues: Money[] = [];
+  const received: Money[] = [];
+  for (const lease of running) {
+    const ledger = deriveLedger(lease, portfolio.charges, portfolio.payments, today);
+    for (const line of ledger.lines.filter((l) => l.month === month)) {
+      dues.push(line.due);
+      received.push(line.paid);
+    }
+    const expiring = lease.endDate !== null && daysBetween(today, lease.endDate) <= EXPIRY_HORIZON_DAYS;
+    const urgency: LeaseCard['urgency'] =
+      ledger.collection === 'arrears' ? 'overdue'
+      : ledger.remaining > 0 && Number(today.slice(8, 10)) === expectedPayDay(lease, portfolio.payments) ? 'expected-today'
+      : expiring ? 'expiring'
+      : 'other';
+    leaseCards.push({
+      kind: 'lease',
+      leaseId: lease.id,
+      tenantName: portfolio.tenants.find((t) => t.id === lease.tenantId)?.name ?? '',
+      places: lease.unitIds.map((id) => placeName(portfolio, id)),
+      outstanding: ledger.remaining,
+      arrears: ledger.arrears,
+      collection: ledger.collection,
+      urgency,
+      expiresOn: expiring ? lease.endDate : null,
+    });
+  }
+
+  const occupied = new Set(running.flatMap((l) => l.unitIds));
+  const vacantCards: VacantCard[] = portfolio.units
+    .filter((u) => !occupied.has(u.id))
+    .map((u) => ({ kind: 'vacant', unitId: u.id, place: placeName(portfolio, u.id), urgency: 'vacant' }));
+
+  const within = (a: HomeCard, b: HomeCard): number => {
+    if (a.kind !== 'lease' || b.kind !== 'lease') return 0;
+    if (a.urgency === 'overdue') return b.arrears - a.arrears;
+    if (a.urgency === 'expiring') return (a.expiresOn! < b.expiresOn! ? -1 : a.expiresOn! > b.expiresOn! ? 1 : 0);
+    return 0;
+  };
+  const cards = [...leaseCards, ...vacantCards]
+    .map((card, i) => ({ card, i }))
+    .sort((a, b) => RANK[a.card.urgency] - RANK[b.card.urgency] || within(a.card, b.card) || a.i - b.i)
+    .map(({ card }) => card);
+
+  return { collected: sum(received), expected: sum(dues), cards };
+}
