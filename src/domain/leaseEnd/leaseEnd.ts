@@ -4,7 +4,7 @@
 import { deriveLedger } from '../ledger';
 import { expectedCharges } from '../rentSchedule';
 import type { Money } from '../money';
-import type { Charge, Lease, Portfolio } from '../portfolio';
+import { monthOf, type Charge, type Lease, type Portfolio } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 
 export type EndPlan = {
@@ -18,7 +18,7 @@ export type EndPlan = {
 
 export function planEnd(portfolio: Portfolio, lease: Lease, endDate: PakistanDate, today: PakistanDate): EndPlan {
   const ended: Lease = { ...lease, endDate };
-  const endMonth = endDate.slice(0, 7);
+  const endMonth = monthOf(endDate);
   const held = new Map(portfolio.charges.map((c) => [c.id, c]));
 
   const proposal = expectedCharges(ended, endMonth).find((c) => c.month === endMonth);

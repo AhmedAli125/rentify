@@ -46,7 +46,7 @@ describe('ending a lease', () => {
 
     await waitFor(() => screen.getByText(r.endedOn('2026-02-14')));
     expect(fake.docs.get(`${base}/leases/l1`)).toMatchObject({ endDate: '2026-02-14', deleted: false });
-    expect(fake.docs.get(`${base}/charges/l1_2026-02`)).toMatchObject({ proposedAmount: 15000 });
+    expect(fake.docs.get(`${base}/charges/l1_2026-02`)).toMatchObject({ revisedProposal: 15000 });
     expect(screen.queryByRole('button', { name: s.open })).toBeNull();
     // Arrears are still visible and still payable on the ended lease.
     expect(screen.getByText(p.remaining('Rs 15,000'))).toBeTruthy();
@@ -62,7 +62,7 @@ describe('ending a lease', () => {
     await type(s.finalAmount, '20000');
     await fireEvent.press(screen.getByRole('button', { name: s.confirm }));
     await waitFor(() => screen.getByText(r.endedOn('2026-02-14')));
-    expect(fake.docs.get(`${base}/charges/l1_2026-02`)).toMatchObject({ proposedAmount: 15000, amountOverride: 20000 });
+    expect(fake.docs.get(`${base}/charges/l1_2026-02`)).toMatchObject({ revisedProposal: 15000, amountOverride: 20000 });
     expect(screen.getByText(p.remaining('Rs 20,000'))).toBeTruthy();
   });
 

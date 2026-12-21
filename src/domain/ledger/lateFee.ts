@@ -1,4 +1,4 @@
-import type { Charge, Lease, Payment } from '../portfolio';
+import { monthOf, type Charge, type Lease, type Payment } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 import { deriveLedger } from './ledger';
 
@@ -9,6 +9,6 @@ import { deriveLedger } from './ledger';
  */
 export function lateFeeOffer(lease: Lease, charges: Charge[], payments: Payment[], asOf: PakistanDate): boolean {
   if (deriveLedger(lease, charges, payments, asOf).collection !== 'arrears') return false;
-  const month = asOf.slice(0, 7);
+  const month = monthOf(asOf);
   return !charges.some((c) => c.leaseId === lease.id && c.kind === 'late-fee' && c.month === month && !c.deleted);
 }

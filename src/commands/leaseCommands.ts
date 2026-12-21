@@ -4,8 +4,9 @@
 import { arrayUnion, doc, getFirestore, writeBatch } from '@react-native-firebase/firestore';
 
 import { planEnd } from '../domain/leaseEnd';
+import { reproposeFrom } from '../domain/rentSchedule';
 import type { Money } from '../domain/money';
-import { isRunning, type Lease, type Month, type Portfolio } from '../domain/portfolio';
+import { isRunning, monthOf, type Lease, type Month, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
 import { col, logActivity, type CommandContext } from './shared';
 
@@ -20,20 +21,30 @@ export class LeaseError extends Error {
 
 
 /**
- * Adds a rent period effective from a month. Charges already generated keep their amounts (a charge
- * stores its own figure); only charges generated afterwards use the new rent. A decrease is allowed:
- * negotiated rent is legitimate. The write unions into the array, so two devices raising offline both land.
+ * Adds a rent period effective from a month. Months before it keep what they were charged. Charges
+ * that already exist from that month on are re-proposed at the new rent (as `revisedProposal`, which a
+ * late rent generation can never overwrite), except any the landlord typed over or that already have
+ * a payment against them: those are returned in `kept` so the screen can tell the landlord. A decrease
+ * is allowed: negotiated rent is legitimate. The period write unions into the array, so two devices
+ * raising offline both land.
  */
-export async function raiseRent(ctx: CommandContext, lease: Lease, input: { effectiveFrom: Month; amount: Money }): Promise<void> {
+export async function raiseRent(
+  ctx: CommandContext, lease: Lease, input: { effectiveFrom: Month; amount: Money }, portfolio: Pick<Portfolio, 'charges' | 'payments'>,
+): Promise<{ revised: Month[]; kept: Month[] }> {
   if (input.amount <= 0) throw new LeaseError('rent-required');
-  if (input.effectiveFrom < lease.startDate.slice(0, 7)) throw new LeaseError('before-lease-start');
+  if (input.effectiveFrom < monthOf(lease.startDate)) throw new LeaseError('before-lease-start');
   const latest = lease.rentPeriods.reduce((m, p) => (p.effectiveFrom > m ? p.effectiveFrom : m), '');
   if (input.effectiveFrom <= latest) throw new LeaseError('not-after-latest-period');
 
+  const period = { effectiveFrom: input.effectiveFrom, amount: input.amount };
+  const plan = reproposeFrom({ ...lease, rentPeriods: [...lease.rentPeriods, period] }, input.effectiveFrom, portfolio.charges, portfolio.payments);
+
   const batch = writeBatch(getFirestore());
-  batch.update(doc(col(ctx, 'leases'), lease.id), { rentPeriods: arrayUnion({ effectiveFrom: input.effectiveFrom, amount: input.amount }) });
+  batch.update(doc(col(ctx, 'leases'), lease.id), { rentPeriods: arrayUnion(period) });
+  for (const c of plan.revised) batch.update(doc(col(ctx, 'charges'), c.id), { revisedProposal: c.proposedAmount });
   logActivity(batch, ctx, { type: 'rentRaised', leaseId: lease.id, effectiveFrom: input.effectiveFrom, amount: input.amount });
   await batch.commit();
+  return { revised: plan.revised.map((c) => c.month), kept: plan.kept };
 }
 
 /** Renewal: a later end date on the same lease. */
@@ -63,7 +74,7 @@ export async function setExpectedPayDayOverride(ctx: CommandContext, lease: Leas
 /**
  * Ends a lease: `endDate` becomes the last day it runs. Deletes nothing: the lease,
  * its charges, payments and tenant all stay, and payments keep being accepted. The final month's rent is
- * re-proposed prorated by days (a typed amount still wins), and rent charges generated for later months
+ * re-proposed prorated by days (a typed amount still wins; written as `revisedProposal` so a stale device's rent generation cannot undo it), and rent charges generated for later months
  * are soft-deleted. Owing money is a warning, not a refusal: the returned `arrears` is what is still
  * unpaid, which settlement (a separate, deliberate step) picks up. Refuses only impossible states.
  */
@@ -77,7 +88,7 @@ export async function endLease(ctx: CommandContext, portfolio: Portfolio, leaseI
   const plan = planEnd(portfolio, lease, endDate, today);
   const batch = writeBatch(getFirestore());
   batch.update(doc(col(ctx, 'leases'), leaseId), { endDate });
-  if (plan.finalCharge) batch.update(doc(col(ctx, 'charges'), plan.finalCharge.id), { proposedAmount: plan.finalCharge.proposedAmount });
+  if (plan.finalCharge) batch.update(doc(col(ctx, 'charges'), plan.finalCharge.id), { revisedProposal: plan.finalCharge.proposedAmount });
   for (const id of plan.withdrawn) batch.update(doc(col(ctx, 'charges'), id), { deleted: true });
   logActivity(batch, ctx, { type: 'leaseEnded', leaseId, endDate });
   await batch.commit();

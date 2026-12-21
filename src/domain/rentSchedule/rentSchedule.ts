@@ -2,13 +2,11 @@
 // and the calendar month. Pure: the date comes in as an argument.
 import type { PakistanDate } from '../../platform/clock';
 import { prorate, type Money } from '../money';
-import type { Lease, Month, Portfolio } from '../portfolio';
+import { monthOf, type Charge, type Lease, type Month, type Payment, type Portfolio } from '../portfolio';
 
 export type ExpectedCharge = { id: string; leaseId: string; month: Month; proposedAmount: Money };
 
 export const chargeId = (leaseId: string, month: Month) => `${leaseId}_${month}`;
-
-const monthOf = (date: string): Month => date.slice(0, 7);
 
 function nextMonth(month: Month): Month {
   const [y, m] = month.split('-').map(Number);
@@ -58,4 +56,33 @@ export function missingCharges(
     .filter((l) => !l.deleted)
     .flatMap((l) => expectedCharges(l, monthOf(today)))
     .filter((c) => !held.has(c.id));
+}
+
+export type Reproposals = {
+  /** Existing rent charges whose proposal moves to the new schedule's figure. */
+  revised: Array<{ id: string; month: Month; proposedAmount: Money }>;
+  /** Existing rent charges left as they stand: a typed amount, or money already put against them. */
+  kept: Month[];
+};
+
+/**
+ * After rent is raised from `from`, what happens to the charges that already exist for `from` onward
+ * (SPEC: the increase applies going forward). A charge is re-proposed at the new schedule's figure
+ * unless the landlord typed over it or a payment already sits against it: those are history, so they
+ * are kept and reported for the landlord to adjust by hand. Earlier months are never touched.
+ */
+export function reproposeFrom(raised: Lease, from: Month, charges: Charge[], payments: Payment[]): Reproposals {
+  const existing = charges.filter((c) => c.leaseId === raised.id && c.kind === 'rent' && !c.deleted && c.month >= from);
+  const through = existing.reduce((m, c) => (c.month > m ? c.month : m), from);
+  const proposals = new Map(expectedCharges(raised, through).map((c) => [c.id, c.proposedAmount]));
+  const out: Reproposals = { revised: [], kept: [] };
+  for (const c of [...existing].sort((a, b) => (a.month < b.month ? -1 : 1))) {
+    const next = proposals.get(c.id);
+    if (next === undefined || next === c.proposedAmount) continue;
+    const typed = c.amount !== c.proposedAmount;
+    const paid = payments.some((p) => !p.deleted && p.chargeId === c.id);
+    if (typed || paid) out.kept.push(c.month);
+    else out.revised.push({ id: c.id, month: c.month, proposedAmount: next });
+  }
+  return out;
 }

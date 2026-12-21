@@ -3,7 +3,7 @@
 import { expectedPayDay } from '../expectedPayDay';
 import { deriveLedger, type CollectionState } from '../ledger';
 import { add, money, type Money } from '../money';
-import { isRunning, placeName, type Portfolio } from '../portfolio';
+import { isRunning, monthOf, placeName, type Portfolio } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 
 const EXPIRY_HORIZON_DAYS = 30;
@@ -36,7 +36,7 @@ const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNum
 const RANK: Record<Urgency, number> = { arrears: 0, 'expected-today': 1, expiring: 2, vacant: 3, other: 4 };
 
 export function deriveHome(portfolio: Portfolio, today: PakistanDate): HomeView {
-  const month = today.slice(0, 7);
+  const month = monthOf(today);
   const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
   // Ended leases keep contributing: a lease that ended this month still has this month's charge, and
   // one that owes money stays visible (arrears never vanish because the tenant left).

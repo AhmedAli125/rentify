@@ -4,7 +4,7 @@
 import { doc, getFirestore, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 
 import { deriveLedger } from '../domain/ledger';
-import { isRunning, type Portfolio } from '../domain/portfolio';
+import { isRunning, monthOf, type Portfolio } from '../domain/portfolio';
 import { allocateDrawdown, deriveSettlement, type Deduction, type SettlementView } from '../domain/settlement';
 import type { PakistanDate } from '../platform/clock';
 import { col, logActivity, type CommandContext } from './shared';
@@ -38,7 +38,7 @@ export async function settleLease(ctx: CommandContext, portfolio: Portfolio, inp
 
   const deductionIds = deductions.map(() => `${lease.id}_repair-${doc(col(ctx, 'charges')).id}`);
   deductions.forEach((d, i) => {
-    batch.set(doc(col(ctx, 'charges'), deductionIds[i]), { leaseId: lease.id, month: today.slice(0, 7), kind: 'repair', amount: d.amount, note: d.description, deleted: false });
+    batch.set(doc(col(ctx, 'charges'), deductionIds[i]), { leaseId: lease.id, month: monthOf(today), kind: 'repair', amount: d.amount, note: d.description, deleted: false });
   });
 
   const unpaid = deriveLedger(lease, portfolio.charges, portfolio.payments, today).lines.filter((l) => l.unpaid > 0).map((l) => ({ id: l.chargeId, unpaid: l.unpaid }));

@@ -24,17 +24,28 @@ function seed(l: Lease) {
 }
 function readBack(): Portfolio {
   const leases = [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/leases/`)).map(([k, d]) => ({ id: k.split('/').pop()!, ...d }));
-  const charges = [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/charges/`)).map(([k, d]) => ({ id: k.split('/').pop()!, ...d }));
-  return { ...emptyPortfolio, leases, charges } as Portfolio;
+  const rows = (name: string) => [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/${name}/`)).map(([k, d]) => ({ id: k.split('/').pop()!, ...d }));
+  const charges = rows('charges').map((raw) => {
+    const c = raw as unknown as { revisedProposal?: number; proposedAmount: number; amountOverride?: number; deleted?: boolean };
+    const proposedAmount = c.revisedProposal ?? c.proposedAmount;
+    return { ...raw, proposedAmount, amount: c.amountOverride ?? proposedAmount, deleted: c.deleted === true };
+  });
+  const payments = rows('payments').map((x) => ({ ...x, deleted: (x as { deleted?: boolean }).deleted === true }));
+  return { ...emptyPortfolio, leases, charges, payments } as unknown as Portfolio;
 }
-const amountOf = (month: string) => (fake.docs.get(`${base}/charges/l1_${month}`) as { proposedAmount: number }).proposedAmount;
+const amountOf = (month: string) => {
+  const c = fake.docs.get(`${base}/charges/l1_${month}`) as unknown as { proposedAmount: number; revisedProposal?: number };
+  return c.revisedProposal ?? c.proposedAmount;
+};
+// What stands for the month: a typed amount over the proposal.
+const effective = (month: string) => (fake.docs.get(`${base}/charges/l1_${month}`) as unknown as { amountOverride?: number }).amountOverride ?? amountOf(month);
 
 beforeEach(() => fake.reset());
 
 describe('raiseRent', () => {
   it('appends a period and leaves the existing one untouched', async () => {
     seed(lease());
-    await raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(35000) });
+    await raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(35000) }, readBack());
     expect(fake.docs.get(`${base}/leases/l1`)!.rentPeriods).toEqual([
       { effectiveFrom: '2026-01', amount: 30000 },
       { effectiveFrom: '2026-04', amount: 35000 },
@@ -43,7 +54,7 @@ describe('raiseRent', () => {
 
   it('records one activity entry', async () => {
     seed(lease());
-    await raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(35000) });
+    await raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(35000) }, readBack());
     const acts = [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/activity/`)).map(([, d]) => d);
     expect(acts).toEqual([expect.objectContaining({ type: 'rentRaised', by: 'uid-1', leaseId: 'l1', effectiveFrom: '2026-04', amount: 35000 })]);
   });
@@ -51,39 +62,54 @@ describe('raiseRent', () => {
   it('mid-lease: earlier charges keep their amounts, later ones use the new rent', async () => {
     seed(lease());
     await generateRentCharges(ctx, readBack(), pakistanDate('2026-03-05'));
-    await raiseRent(ctx, lease(), { effectiveFrom: '2026-05', amount: money(35000) });
+    await raiseRent(ctx, lease(), { effectiveFrom: '2026-05', amount: money(35000) }, readBack());
     await generateRentCharges(ctx, readBack(), pakistanDate('2026-06-02'));
 
     expect(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'].map(amountOf)).toEqual([30000, 30000, 30000, 30000, 35000, 35000]);
   });
 
-  it('an increase effective for an already-generated month does not rewrite that charge', async () => {
+  it('an increase effective for an already-generated month re-proposes that charge, and reports it', async () => {
     seed(lease());
     await generateRentCharges(ctx, readBack(), pakistanDate('2026-03-05'));
-    await raiseRent(ctx, lease(), { effectiveFrom: '2026-03', amount: money(35000) });
+    const res = await raiseRent(ctx, lease(), { effectiveFrom: '2026-03', amount: money(35000) }, readBack());
     await generateRentCharges(ctx, readBack(), pakistanDate('2026-03-06'));
-    expect(amountOf('2026-03')).toBe(30000);
+
+    expect(effective('2026-03')).toBe(35000);
+    expect(effective('2026-02')).toBe(30000);
+    expect(res).toEqual({ revised: ['2026-03'], kept: [] });
+  });
+
+  it('keeps a month the landlord typed over or that already has a payment against it, and says so', async () => {
+    seed(lease());
+    await generateRentCharges(ctx, readBack(), pakistanDate('2026-04-05'));
+    fake.docs.set(`${base}/charges/l1_2026-03`, { ...fake.docs.get(`${base}/charges/l1_2026-03`)!, amountOverride: 28000 });
+    fake.docs.set(`${base}/payments/pay1`, { leaseId: 'l1', target: 'charge', chargeId: 'l1_2026-04', amount: 100, deleted: false });
+    const res = await raiseRent(ctx, lease(), { effectiveFrom: '2026-03', amount: money(35000) }, readBack());
+
+    expect(res).toEqual({ revised: [], kept: ['2026-03', '2026-04'] });
+    expect(effective('2026-03')).toBe(28000);
+    expect(effective('2026-04')).toBe(30000);
   });
 
   it('refuses impossible increases: non-positive amount, before the lease starts, not after the latest period', async () => {
     seed(lease({ rentPeriods: [{ effectiveFrom: '2026-01', amount: money(30000) }, { effectiveFrom: '2026-04', amount: money(32000) }] }));
     const l = readBack().leases[0];
-    await expect(raiseRent(ctx, l, { effectiveFrom: '2026-06', amount: money(0) })).rejects.toMatchObject({ code: 'rent-required' });
-    await expect(raiseRent(ctx, l, { effectiveFrom: '2025-12', amount: money(40000) })).rejects.toMatchObject({ code: 'before-lease-start' });
-    await expect(raiseRent(ctx, l, { effectiveFrom: '2026-04', amount: money(40000) })).rejects.toBeInstanceOf(LeaseError);
-    await expect(raiseRent(ctx, l, { effectiveFrom: '2026-03', amount: money(40000) })).rejects.toMatchObject({ code: 'not-after-latest-period' });
+    await expect(raiseRent(ctx, l, { effectiveFrom: '2026-06', amount: money(0) }, readBack())).rejects.toMatchObject({ code: 'rent-required' });
+    await expect(raiseRent(ctx, l, { effectiveFrom: '2025-12', amount: money(40000) }, readBack())).rejects.toMatchObject({ code: 'before-lease-start' });
+    await expect(raiseRent(ctx, l, { effectiveFrom: '2026-04', amount: money(40000) }, readBack())).rejects.toBeInstanceOf(LeaseError);
+    await expect(raiseRent(ctx, l, { effectiveFrom: '2026-03', amount: money(40000) }, readBack())).rejects.toMatchObject({ code: 'not-after-latest-period' });
     expect(fake.docs.get(`${base}/leases/l1`)!.rentPeriods).toHaveLength(2);
   });
 
   it('allows a decrease (negotiated rent is legitimate)', async () => {
     seed(lease());
-    await expect(raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(25000) })).resolves.toBeUndefined();
+    await expect(raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(25000) }, readBack())).resolves.toEqual({ revised: [], kept: [] });
   });
 
   it('two devices raising offline both land, and the later effective month wins', async () => {
     seed(lease());
-    await raiseRent(ctx, lease(), { effectiveFrom: '2026-06', amount: money(36000) });
-    await raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(33000) }); // stale view of the lease
+    await raiseRent(ctx, lease(), { effectiveFrom: '2026-06', amount: money(36000) }, readBack());
+    await raiseRent(ctx, lease(), { effectiveFrom: '2026-04', amount: money(33000) }, readBack()); // stale view of the lease
     await generateRentCharges(ctx, readBack(), pakistanDate('2026-07-01'));
     expect(['2026-03', '2026-04', '2026-05', '2026-06', '2026-07'].map(amountOf)).toEqual([30000, 33000, 33000, 36000, 36000]);
   });

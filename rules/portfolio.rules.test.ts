@@ -163,6 +163,16 @@ describe('charges (ticket 05)', () => {
     expect(snap.data()).toMatchObject({ amountOverride: 25000, proposedAmount: 30000 });
   });
 
+  it('a re-proposal survives a stale device regenerating the month, and must be a whole non-negative amount', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await setDoc(doc(db, path), charge);
+    await assertSucceeds(updateDoc(doc(db, path), { revisedProposal: 15000 }));
+    await assertSucceeds(setDoc(doc(db, path), charge, { merge: true }));
+    expect((await getDoc(doc(db, path))).data()).toMatchObject({ revisedProposal: 15000 });
+    await assertFails(updateDoc(doc(db, path), { revisedProposal: -1 }));
+    await assertFails(updateDoc(doc(db, path), { revisedProposal: 1.5 }));
+  });
+
   it('allows a typed amount and a soft-delete, but not moving the charge to another lease or month', async () => {
     const db = env.authenticatedContext('alice').firestore();
     await setDoc(doc(db, path), charge);

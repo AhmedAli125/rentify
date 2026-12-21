@@ -3,7 +3,7 @@
 import { doc, getFirestore, writeBatch } from '@react-native-firebase/firestore';
 
 import type { Money } from '../domain/money';
-import { MANUAL_CHARGE_KINDS, type ManualChargeKind, type Portfolio } from '../domain/portfolio';
+import { MANUAL_CHARGE_KINDS, monthOf, type ManualChargeKind, type Portfolio } from '../domain/portfolio';
 import { missingCharges } from '../domain/rentSchedule';
 import type { PakistanDate } from '../platform/clock';
 import { col, logActivity, type CommandContext } from './shared';
@@ -20,7 +20,10 @@ const BATCH_LIMIT = 400; // Firestore caps a batch at 500 writes
 /**
  * Writes every rent charge due as of `today` that the portfolio lacks. Idempotent: ids are
  * `{leaseId}_{YYYY-MM}`, and the write merges, so a device that generated late (offline) can never
- * erase a typed amount or a soft-delete another device recorded. Returns how many were written.
+ * erase a typed amount, a soft-delete or a re-proposal (`revisedProposal`, from raising rent or ending
+ * a lease) another device recorded. It only ever sets the fields below, and `proposedAmount` there is the
+ * schedule's own figure, which every device derives identically from the same rent periods. Returns how
+ * many were written.
  */
 export async function generateRentCharges(ctx: Pick<CommandContext, 'portfolioId'>, portfolio: Portfolio, today: PakistanDate): Promise<number> {
   const due = missingCharges(portfolio, today);
@@ -58,7 +61,7 @@ export async function addCharge(ctx: CommandContext, portfolio: Portfolio, input
 
   const id = `${lease.id}_${input.kind}-${doc(col(ctx, 'charges')).id}`;
   const batch = writeBatch(getFirestore());
-  batch.set(doc(col(ctx, 'charges'), id), { leaseId: lease.id, month: today.slice(0, 7), kind: input.kind, amount: input.amount, note: input.note.trim(), deleted: false });
+  batch.set(doc(col(ctx, 'charges'), id), { leaseId: lease.id, month: monthOf(today), kind: input.kind, amount: input.amount, note: input.note.trim(), deleted: false });
   logActivity(batch, ctx, { type: 'chargeAdded', chargeId: id, leaseId: lease.id, kind: input.kind, amount: input.amount });
   await batch.commit();
   return id;

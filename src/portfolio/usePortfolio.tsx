@@ -5,7 +5,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 
 import { generateRentCharges } from '../commands/chargeCommands';
 
-import { emptyPortfolio, type Charge, type Payment, type Portfolio } from '../domain/portfolio';
+import { emptyPortfolio, monthOf, type Charge, type Payment, type Portfolio } from '../domain/portfolio';
 import type { Settlement } from '../domain/settlement';
 import type { Clock } from '../platform/clock';
 
@@ -21,7 +21,8 @@ const Context = createContext<PortfolioState>({ status: 'loading', portfolio: em
 // A stored charge is what the schedule proposed unless the landlord typed a figure over it.
 function toCharge(raw: Record<string, unknown>): Charge {
   // A manual charge (repair, late fee, other) stores only its typed `amount`; rent stores a proposal.
-  const proposedAmount = (raw.proposedAmount ?? raw.amount) as Charge['proposedAmount'];
+  // `revisedProposal` (a re-proposal after a rent rise or an early end) outranks the generated `proposedAmount`.
+  const proposedAmount = (raw.revisedProposal ?? raw.proposedAmount ?? raw.amount) as Charge['proposedAmount'];
   return {
     id: raw.id as string,
     leaseId: raw.leaseId as string,
@@ -102,7 +103,7 @@ export function PortfolioProvider({ portfolioId, clock, children }: { portfolioI
   useEffect(() => {
     if (value.status === 'loading') return;
     const today = clock.today();
-    const through = today.slice(0, 7);
+    const through = monthOf(today);
     const pending = value.portfolio.leases.filter((l) => !l.deleted && !generated.current.has(`${l.id}|${through}`));
     if (pending.length === 0) return;
     pending.forEach((l) => generated.current.add(`${l.id}|${through}`));

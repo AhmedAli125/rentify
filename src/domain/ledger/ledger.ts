@@ -1,5 +1,5 @@
 import { add, money, subtract, type Money } from '../money';
-import type { Charge, Lease, Payment } from '../portfolio';
+import { monthOf, type Charge, type Lease, type Payment } from '../portfolio';
 import type { PakistanDate } from '../../platform/clock';
 import type { CollectionState, LedgerLine, LedgerView } from './types';
 
@@ -13,7 +13,7 @@ const sum = (xs: Money[]): Money => xs.reduce((a, b) => add(a, b), money(0));
 // balance: payments aimed at it never touch the ledger figures. Overpayment on a charge becomes
 // credit that absorbs the following charges, oldest first.
 export function deriveLedger(lease: Lease, charges: Charge[], payments: Payment[], asOf: PakistanDate): LedgerView {
-  const month = asOf.slice(0, 7);
+  const month = monthOf(asOf);
   const begun = charges
     .filter((c) => c.leaseId === lease.id && !c.deleted && c.month <= month)
     .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));

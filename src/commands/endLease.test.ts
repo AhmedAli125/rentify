@@ -7,6 +7,7 @@ import { emptyPortfolio, type Portfolio } from '../domain/portfolio';
 import { money } from '../domain/money';
 import { pakistanDate } from '../platform/clock';
 import { recordPayment } from './paymentCommands';
+import { generateRentCharges } from './chargeCommands';
 import { endLease, LeaseError } from './leaseCommands';
 
 const ctx = { portfolioId: 'p1', uid: 'uid-1' };
@@ -28,7 +29,7 @@ beforeEach(() => {
 
 function readBack(): Portfolio {
   const all = (n: string) => [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/${n}/`)).map(([k, x]) => ({ id: k.split('/').pop()!, ...x }));
-  const charges = all('charges').map((c) => { const x = c as unknown as { amountOverride?: number; proposedAmount: number }; return { ...c, amount: x.amountOverride ?? x.proposedAmount }; });
+  const charges = all('charges').map((c) => { const x = c as unknown as { amountOverride?: number; revisedProposal?: number; proposedAmount: number }; const proposedAmount = x.revisedProposal ?? x.proposedAmount; return { ...c, proposedAmount, amount: x.amountOverride ?? proposedAmount }; });
   return { ...emptyPortfolio, units: all('units'), tenants: all('tenants'), leases: all('leases'), charges, payments: all('payments') } as unknown as Portfolio;
 }
 const stored = (path: string) => fake.docs.get(`${base}/${path}`)!;
@@ -45,7 +46,17 @@ describe('endLease', () => {
   it('proposes the final month prorated by days and keeps a typed amount', async () => {
     fake.docs.set(`${base}/charges/l1_2026-02`, { leaseId: 'l1', month: '2026-02', kind: 'rent', proposedAmount: 30000, amountOverride: 18000 });
     await endLease(ctx, readBack(), 'l1', d('2026-02-14'), d('2026-02-15'));
-    expect(stored('charges/l1_2026-02')).toMatchObject({ proposedAmount: 15000, amountOverride: 18000 });
+    expect(stored('charges/l1_2026-02')).toMatchObject({ revisedProposal: 15000, amountOverride: 18000 });
+  });
+
+  it('a stale device generating the month afterwards cannot undo the proration', async () => {
+    await endLease(ctx, readBack(), 'l1', d('2026-02-14'), d('2026-02-15'));
+    // Another device, offline since before the lease ended, still believes the lease is open-ended.
+    const stale = { ...readBack(), charges: [] };
+    await generateRentCharges(ctx, stale, d('2026-03-05'));
+
+    const x = stored('charges/l1_2026-02');
+    expect(x.revisedProposal ?? x.proposedAmount).toBe(15000);
   });
 
   it('soft-deletes rent charges generated for months after the lease ends, never hard-deletes', async () => {

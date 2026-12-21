@@ -4,7 +4,7 @@ import { doc, getFirestore, writeBatch } from '@react-native-firebase/firestore'
 
 import type { Money } from '../domain/money';
 import { col, logActivity, type CommandContext } from './shared';
-import { activeLeaseOnUnit, type Portfolio } from '../domain/portfolio';
+import { activeLeaseOnUnit, monthOf, type Portfolio } from '../domain/portfolio';
 import type { PakistanDate } from '../platform/clock';
 
 export type RentalErrorCode = 'address-required' | 'tenant-name-required' | 'rent-required' | 'no-units' | 'name-required' | 'unit-occupied' | 'tenant-not-found';
@@ -70,7 +70,7 @@ export async function addRental(ctx: CommandContext, portfolio: Portfolio, input
     unitIds,
     startDate: input.startDate,
     endDate: null,
-    rentPeriods: [{ effectiveFrom: input.startDate.slice(0, 7), amount: input.rent }],
+    rentPeriods: [{ effectiveFrom: monthOf(input.startDate), amount: input.rent }],
     advanceAgreed: input.advanceAgreed,
     advanceNonRefundable: input.advanceNonRefundable === true,
     deleted: false,

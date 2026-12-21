@@ -1,12 +1,13 @@
 import type { Money } from '../money';
 import type { PakistanDate } from '../../platform/clock';
+import { monthOf } from './month';
 import type { Lease, Portfolio } from './types';
 
 export type RentalRow = { leaseId: string; tenantName: string; places: string[]; rent: Money; /** The last day it ran, once that day has passed; null while it is still running. */ endedOn: PakistanDate | null; /** The last day it runs, while it is still running and has one; otherwise null. */ endsOn: PakistanDate | null };
 
 // The rent period in effect on `asOf`: the latest one whose month has begun.
 export function currentRent(lease: Lease, asOf: PakistanDate): Money {
-  const month = asOf.slice(0, 7);
+  const month = monthOf(asOf);
   const started = lease.rentPeriods.filter((p) => p.effectiveFrom <= month);
   const period = started.length ? started[started.length - 1] : lease.rentPeriods[0];
   return period.amount;
