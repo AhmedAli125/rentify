@@ -29,7 +29,7 @@ export function listRentals(portfolio: Portfolio, asOf: PakistanDate): RentalRow
     }));
 }
 
-function placeName(portfolio: Portfolio, unitId: string): string {
+export function placeName(portfolio: Portfolio, unitId: string): string {
   const unit = portfolio.units.find((u) => u.id === unitId);
   const property = portfolio.properties.find((p) => p.id === unit?.propertyId);
   if (!unit || !property) return '';
