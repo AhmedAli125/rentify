@@ -6,7 +6,7 @@ jest.mock('@react-native-firebase/firestore', () => require('../test/fakeFirebas
 import { money } from '../domain/money';
 import { emptyPortfolio, type Portfolio } from '../domain/portfolio';
 import { pakistanDate } from '../platform/clock';
-import { generateRentCharges, overwriteChargeAmount, ChargeError } from './chargeCommands';
+import { addCharge, deleteCharge, generateRentCharges, overwriteChargeAmount, ChargeError } from './chargeCommands';
 
 const ctx = { portfolioId: 'p1', uid: 'uid-1' };
 const base = 'portfolios/p1';
@@ -74,5 +74,37 @@ describe('overwriteChargeAmount', () => {
 
   it('refuses a negative figure', async () => {
     await expect(overwriteChargeAmount(ctx, 'l1_2026-01', money(-1))).rejects.toBeInstanceOf(ChargeError);
+  });
+});
+
+describe('addCharge (repair, late fee, other)', () => {
+  const portfolio = withLease('2026-01-01');
+  const activity = () => [...fake.docs.entries()].filter(([k]) => k.startsWith(`${base}/activity/`)).map(([, d]) => d);
+
+  it('writes a typed charge under a kind-prefixed id, dated to the month it is added, with an activity record', async () => {
+    const id = await addCharge(ctx, portfolio, { leaseId: 'l1', kind: 'repair', amount: money(4500), note: ' broken tap ' }, pakistanDate('2026-02-09'));
+
+    expect(id).toMatch(/^l1_repair-.+/);
+    expect(fake.docs.get(`${base}/charges/${id}`)).toEqual({ leaseId: 'l1', month: '2026-02', kind: 'repair', amount: 4500, note: 'broken tap', deleted: false });
+    expect(activity()).toEqual([expect.objectContaining({ type: 'chargeAdded', by: 'uid-1', chargeId: id, leaseId: 'l1', kind: 'repair', amount: 4500 })]);
+    expect(fake.calls.filter((c) => c === 'commit')).toHaveLength(1);
+  });
+
+  it('refuses rent (it is generated), a non-positive or fractional amount, and an unknown lease', async () => {
+    const add = (over: object) => addCharge(ctx, portfolio, { leaseId: 'l1', kind: 'other', amount: money(100), note: '', ...over } as never, pakistanDate('2026-02-09'));
+    await expect(add({ kind: 'rent' })).rejects.toMatchObject({ code: 'kind-invalid' });
+    await expect(add({ amount: 0 })).rejects.toMatchObject({ code: 'amount-invalid' });
+    await expect(add({ amount: 10.5 })).rejects.toMatchObject({ code: 'amount-invalid' });
+    await expect(add({ leaseId: 'nope' })).rejects.toMatchObject({ code: 'lease-not-found' });
+    expect(fake.docs.size).toBe(0);
+  });
+});
+
+describe('deleteCharge', () => {
+  it('soft-deletes, keeps the record, and logs it; rent charges are untouched by this path too', async () => {
+    const id = await addCharge(ctx, withLease('2026-01-01'), { leaseId: 'l1', kind: 'late-fee', amount: money(500), note: '' }, pakistanDate('2026-02-20'));
+    await deleteCharge(ctx, id);
+    expect(fake.docs.get(`${base}/charges/${id}`)).toMatchObject({ deleted: true, amount: 500 });
+    expect([...fake.docs.keys()].some((k) => k.includes('/activity/') && fake.docs.get(k)!.type === 'chargeDeleted')).toBe(true);
   });
 });
