@@ -1,11 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
 
-import { ConnectionCheckScreen } from './src/placeholder/ConnectionCheckScreen';
+import { AppRoot } from './src/AppRoot';
 
 export default function App() {
   return (
     <>
-      <ConnectionCheckScreen />
+      <AppRoot />
       <StatusBar style="auto" />
     </>
   );
