@@ -105,7 +105,19 @@ service cloud.firestore {
       // Everything under a portfolio: one membership check at the portfolio document.
       // Tightened per collection in ticket 19 (soft-delete only, SPEC refusals).
       match /{subcollection}/{docId=**} {
-        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && subcollection != 'leases' && isMember(portfolioId);
+        allow read, write: if subcollection != 'invites' && subcollection != 'charges' && subcollection != 'payments' && subcollection != 'leases' && subcollection != 'activity' && isMember(portfolioId);
+      }
+
+      // Activity (ticket 18): the accountability trail. Any member reads all of it; a record is only
+      // ever appended, in the signer's own name and with the server's time, and never edited or removed.
+      match /activity/{eventId} {
+        allow read: if isMember(portfolioId);
+        allow create: if isMember(portfolioId)
+          && request.resource.data.keys().hasAll(['type', 'by', 'at'])
+          && request.resource.data.type is string
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
       }
 
       // Leases (ticket 14): rent is a series of periods, so an update may append periods but
